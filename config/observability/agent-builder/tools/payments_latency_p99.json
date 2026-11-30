@@ -1,0 +1,26 @@
+{
+  "_endpoint": "POST /api/agent_builder/tools (CONFIRMED, schema id/type/description/tags/configuration{query,params{type,description,optional,defaultValue}})",
+  "id": "payments_latency_p99",
+  "type": "esql",
+  "description": "Payments service latency per minute: request count, p50, p99 and max in milliseconds over the lookback window. Use for questions about payments slowness. Compare with accounts, card-auth and fraud-check via service_error_ratio.",
+  "tags": [
+    "bank",
+    "observability"
+  ],
+  "configuration": {
+    "query": "FROM logs.ecs.bank | WHERE service.name == \"payments\" AND @timestamp >= NOW() - TO_TIMEDURATION(CONCAT(TO_STRING(?lookback_minutes), \" minutes\")) | STATS requests = COUNT(*), p50_ms = PERCENTILE(event.duration, 50) / 1000000.0, p99_ms = PERCENTILE(event.duration, 99) / 1000000.0, max_ms = MAX(event.duration) / 1000000.0 BY minute = BUCKET(@timestamp, 1 minute) | SORT minute DESC | LIMIT 30",
+    "params": {
+      "lookback_minutes": {
+        "type": "integer",
+        "description": "How many minutes back to look. Default 15.",
+        "optional": true,
+        "defaultValue": 15
+      }
+    }
+  },
+  "_promql_alternative": {
+    "_unverified": true,
+    "note": "PROMQL form of the same metric from Prometheus (metrics-bank.prometheus-*). Parameter substitution inside PROMQL options is not documented, so the shipped tool uses the logs-based query.",
+    "query": "PROMQL index=metrics-bank.prometheus-* scrape_interval=15s step=1m start=?start end=?end payments_p99=(histogram_quantile(0.99, sum by (le) (rate(bank_request_duration_seconds_bucket{service=\"payments\"}))))"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "_endpoint": "POST /api/actions/connector/{id} (CONFIRMED path and fields connector_type_id, name, config, secrets in Kibana Serverless API reference). Send kbn-xsrf: true.",
+  "_notes": "Placeholder stub: https://httpbin.org/post simply echoes the request. Replace with a real incident or chat webhook for a customer demo. If xpack.actions.allowedHosts is restricted the host must be allowed (Serverless default allows all).",
+  "_connector_id": "bank-remediation-webhook",
+  "_unverified": ["Type id .webhook and config keys (url, method, hasAuth, headers) taken from the connector create request schema; not exercised."],
+  "connector_type_id": ".webhook",
+  "name": "Bank remediation webhook (stub)",
+  "config": {
+    "url": "https://httpbin.org/post",
+    "method": "post",
+    "hasAuth": false,
+    "headers": {"Content-Type": "application/json"}
+  },
+  "secrets": {}
+}

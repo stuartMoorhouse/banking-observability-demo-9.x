@@ -1,0 +1,25 @@
+{
+  "_endpoint": "POST /api/agent_builder/tools (CONFIRMED, schema id/type/description/tags/configuration{query,params{type,description,optional,defaultValue}})",
+  "id": "service_error_ratio",
+  "type": "esql",
+  "description": "5xx error ratio and request counts per banking service (payments, accounts, card-auth, fraud-check) over the lookback window. Use to see whether a problem is isolated to payments or spreads downstream.",
+  "tags": [
+    "bank",
+    "observability"
+  ],
+  "configuration": {
+    "query": "FROM logs.ecs.bank | WHERE @timestamp >= NOW() - TO_TIMEDURATION(CONCAT(TO_STRING(?lookback_minutes), \" minutes\")) | STATS requests = COUNT(*), errors = COUNT(*) WHERE http.response.status_code >= 500 BY service.name | EVAL error_ratio = ROUND(TO_DOUBLE(errors) / requests, 4) | SORT error_ratio DESC | LIMIT 10",
+    "params": {
+      "lookback_minutes": {
+        "type": "integer",
+        "description": "How many minutes back to look. Default 15.",
+        "optional": true,
+        "defaultValue": 15
+      }
+    }
+  },
+  "_promql_alternative": {
+    "_unverified": true,
+    "query": "PROMQL index=metrics-bank.prometheus-* scrape_interval=15s step=1m start=?start end=?end error_ratio=(sum by (service) (rate(bank_http_requests_total{code=~\"5..\"})) / sum by (service) (rate(bank_http_requests_total)))"
+  }
+}

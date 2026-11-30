@@ -1,0 +1,62 @@
+{
+  "_notes": "PROMQL source command CONFIRMED (GA on Elastic Cloud Serverless): https://www.elastic.co/docs/reference/query-languages/esql/commands/promql . Syntax: PROMQL [option=value ...] [result_name=](expr). In Kibana omit start/end so the query follows the date picker; outside Kibana set start and end (RFC 3339 or unix seconds, no date math). Range selectors are omitted so the window is max(step, scrape_interval); scrape_interval=15s matches prometheus.yml. Classic histograms (_bucket with le) are supported by histogram_quantile(.., sum by (le) (rate(x_bucket))). Division between two by()-aggregated operands is supported on Serverless. Prometheus-compatible HTTP API CONFIRMED: GET/POST /_prometheus/{index}/api/v1/query_range (query, start, end, step) https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-prometheus-query-range",
+  "data_stream": "metrics-bank.prometheus-default",
+  "index_pattern": "metrics-bank.prometheus-*",
+  "queries": [
+    {
+      "id": "payments_p99_latency",
+      "title": "Payments p99 latency (seconds)",
+      "promql": "PROMQL index=metrics-bank.prometheus-* scrape_interval=15s payments_p99=(histogram_quantile(0.99, sum by (le) (rate(bank_request_duration_seconds_bucket{service=\"payments\"}))))",
+      "promql_instant": "PROMQL index=metrics-bank.prometheus-* scrape_interval=15s time=?_tend payments_p99=(histogram_quantile(0.99, sum by (le) (rate(bank_request_duration_seconds_bucket{service=\"payments\"}))))",
+      "http_api": {
+        "path": "/_prometheus/metrics-bank.prometheus-*/api/v1/query_range",
+        "query": "histogram_quantile(0.99, sum by (le) (rate(bank_request_duration_seconds_bucket{service=\"payments\"}[1m])))",
+        "step": "30s"
+      },
+      "fallback_logs_esql": "FROM logs.ecs.bank | WHERE service.name == \"payments\" | STATS p99_seconds = PERCENTILE(event.duration, 99) / 1000000000.0 BY minute = BUCKET(@timestamp, 1 minute) | SORT minute",
+      "status": "PROMQL confirmed in docs; metric/label names follow the Prometheus remote write mapping (labels.* dimensions), unverified against live data"
+    },
+    {
+      "id": "error_ratio_by_service",
+      "title": "5xx error ratio per service",
+      "promql": "PROMQL index=metrics-bank.prometheus-* scrape_interval=15s error_ratio=(sum by (service) (rate(bank_http_requests_total{code=~\"5..\"})) / sum by (service) (rate(bank_http_requests_total)))",
+      "http_api": {
+        "path": "/_prometheus/metrics-bank.prometheus-*/api/v1/query_range",
+        "query": "sum by (service) (rate(bank_http_requests_total{code=~\"5..\"}[1m])) / sum by (service) (rate(bank_http_requests_total[1m]))",
+        "step": "30s"
+      },
+      "fallback_ts_esql": "TS metrics-bank.prometheus-* | STATS errors = SUM(RATE(metrics.bank_http_requests_total)) BY service = labels.service, bucket = TBUCKET(1 minute)",
+      "fallback_ts_esql_unverified": true,
+      "fallback_logs_esql": "FROM logs.ecs.bank | STATS total = COUNT(*), errors = COUNT(*) WHERE http.response.status_code >= 500 BY service.name, minute = BUCKET(@timestamp, 1 minute) | EVAL error_ratio = TO_DOUBLE(errors) / total",
+      "status": "PROMQL confirmed in docs; unverified against live data. Note: a / b between two unaggregated counters is unsupported, hence both sides use sum by (service)."
+    },
+    {
+      "id": "request_rate_by_service",
+      "title": "Request rate per service (req/s)",
+      "promql": "PROMQL index=metrics-bank.prometheus-* scrape_interval=15s req_rate=(sum by (service) (rate(bank_http_requests_total)))",
+      "http_api": {
+        "path": "/_prometheus/metrics-bank.prometheus-*/api/v1/query_range",
+        "query": "sum by (service) (rate(bank_http_requests_total[1m]))",
+        "step": "30s"
+      },
+      "fallback_ts_esql": "TS metrics-bank.prometheus-* | STATS req_rate = SUM(RATE(metrics.bank_http_requests_total)) BY service = labels.service, bucket = TBUCKET(1 minute)",
+      "fallback_ts_esql_unverified": true,
+      "fallback_logs_esql": "FROM logs.ecs.bank | STATS requests = COUNT(*) BY service.name, minute = BUCKET(@timestamp, 1 minute)",
+      "status": "PROMQL confirmed in docs; unverified against live data"
+    },
+    {
+      "id": "node_cpu_percent",
+      "title": "Host CPU utilisation (%)",
+      "promql": "PROMQL index=metrics-bank.prometheus-* scrape_interval=15s cpu_pct=(100 * (1 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}))))",
+      "http_api": {
+        "path": "/_prometheus/metrics-bank.prometheus-*/api/v1/query_range",
+        "query": "100 * (1 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}[1m])))",
+        "step": "30s"
+      },
+      "fallback_ts_esql": "TS metrics-bank.prometheus-* | WHERE labels.mode == \"idle\" | STATS idle = AVG(RATE(metrics.node_cpu_seconds_total)) BY bucket = TBUCKET(1 minute) | EVAL cpu_pct = 100 * (1 - idle)",
+      "fallback_ts_esql_unverified": true,
+      "fallback_system_integration_esql": "FROM metrics-system.cpu-* | STATS cpu_pct = AVG(system.cpu.total.norm.pct) * 100 BY bucket = BUCKET(@timestamp, 1 minute)",
+      "status": "PROMQL confirmed in docs; unverified against live data (avg(rate(...)) averages per-core idle rates, the result is the mean idle fraction)"
+    }
+  ]
+}

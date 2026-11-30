@@ -1,0 +1,33 @@
+{
+  "_endpoint": "POST /api/kibana/settings (space-scoped: /s/{space_id}/api/kibana/settings). Send header kbn-xsrf: true. configure.sh should send only the \"changes\" object as the body.",
+  "_endpoint_unverified": true,
+  "_endpoint_note": "The Elastic API reference search did not surface /api/kibana/settings for Serverless. Serverless may only expose it as /internal/kibana/settings (requires x-elastic-internal-origin: kibana header). configure.sh should try the public path, then the internal path, then print the UI steps.",
+  "_notes": {
+    "securitySolution:enableAlertZero": "CONFIRMED. Turns on AlertZero in the space (default false). Source: https://www.elastic.co/docs/reference/kibana/advanced-settings and https://www.elastic.co/docs/solutions/security/alertzero/set-up-alertzero",
+    "securitySolution:enableAttackDiscoveryWorkflows": "CONFIRMED. Required by the Attack Discovery Worker (default false). Source: advanced settings reference and https://www.elastic.co/docs/solutions/security/ai/attack-discovery/run-attack-discovery-in-a-workflow",
+    "contextEngine:enabled": "CONFIRMED key in advanced settings reference (default false). Required for hand-off from Attack Discovery, Continuous Threat Hunt, Rule Coverage, Endpoint Analysis.",
+    "contextEngine:memoryEnabled": "CONFIRMED key (default false). Optional; memory for Context Engine AI indices. Left false to keep cost down.",
+    "workflows:ui:enabled": "CONFIRMED key (default true, false in some versions). AlertZero Workers run on Elastic Workflows, so make sure it is on.",
+    "workflows:ui:showManagedWorkflows": "CONFIRMED key (default false). Optional; lets the presenter see the managed Alert analysis workflow and executions.",
+    "alert_analysis_workflow": "CONFIRMED against a live project: the Alert analysis workflow settings page stores its values as ordinary advanced settings (securitySolution:alertAnalysisWorkflow*), so they are applied through the same settings call as the rest. Without securitySolution:alertAnalysisWorkflowEnabled=true AlertZero reports 'Alert Triage requires Alert Analysis to be enabled in this space'. The connector id is an inference endpoint id that must exist on the project; list them with GET /_inference/_all. Attaching the workflow to individual rules is not required (no rule actions were created when this was fixed in the UI)."
+  },
+  "changes": {
+    "securitySolution:enableAlertZero": true,
+    "securitySolution:enableAttackDiscoveryWorkflows": true,
+    "contextEngine:enabled": true,
+    "workflows:ui:enabled": true,
+    "workflows:ui:showManagedWorkflows": true,
+    "securitySolution:alertAnalysisWorkflowEnabled": true,
+    "securitySolution:alertAnalysisWorkflowConnectorId": ".anthropic-claude-5.5-opus-chat_completion",
+    "securitySolution:alertAnalysisWorkflowAgentId": "elastic-ai-agent",
+    "securitySolution:alertAnalysisWorkflowAutoCloseEnabled": true,
+    "securitySolution:alertAnalysisWorkflowAutoCloseConfidenceScoreMinThreshold": 0.85,
+    "securitySolution:alertAnalysisWorkflowAutoCloseConfidenceScoreMaxThreshold": 1,
+    "securitySolution:alertAnalysisWorkflowCreateConversation": true,
+    "securitySolution:alertAnalysisWorkflowUsePrompt": false,
+    "securitySolution:alertAnalysisWorkflowTagPrefix": "alert-analysis"
+  },
+  "_unverified": [
+    "endpoint path on Serverless"
+  ]
+}

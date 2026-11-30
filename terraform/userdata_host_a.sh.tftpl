@@ -1,0 +1,48 @@
+#!/bin/bash -xe
+exec > >(tee /var/log/user-data.log | logger -t user-data -s 2>/dev/console) 2>&1
+
+# Host A: Observability workload. Rendered by Terraform templatefile(); the enrollment token is
+# injected at apply time only. Prometheus credentials come from the private S3 bucket.
+export DEBIAN_FRONTEND=noninteractive
+APT="apt-get -o DPkg::Lock::Timeout=600"
+$APT update -y
+$APT install -y curl tar unzip gettext-base ca-certificates awscli docker.io docker-compose-v2
+systemctl enable --now docker
+
+# --- Application bundle (config/host-a) and environment from S3 ---
+APP=/opt/bank
+mkdir -p "$APP" /var/log/bank
+chmod 777 /var/log/bank   # service containers write application logs here; Elastic Agent reads them
+aws s3 cp --region "${region}" "s3://${s3_bucket}/host-a-bundle.zip" /tmp/host-a-bundle.zip
+unzip -o /tmp/host-a-bundle.zip -d "$APP"
+aws s3 cp --region "${region}" "s3://${s3_bucket}/host-a.env" "$APP/.env"
+chmod 600 "$APP/.env"
+rm -f /tmp/host-a-bundle.zip
+
+# Render prometheus.yml with the remote write URL and credentials (vars: ES_REMOTE_WRITE_URL,
+# ES_USERNAME, ES_PASSWORD, all also available to docker compose through $APP/.env).
+set -a
+. "$APP/.env"
+set +a
+if [ -f "$APP/prometheus.yml.tmpl" ]; then
+  envsubst '$ES_REMOTE_WRITE_URL $ES_USERNAME $ES_PASSWORD' < "$APP/prometheus.yml.tmpl" > "$APP/prometheus.yml"
+  chmod 600 "$APP/prometheus.yml"
+fi
+
+# --- Elastic Agent (arm64), enrolled to the Observability Fleet policy ---
+AGENT_VERSION="${elastic_agent_version}"
+WORKDIR=$(mktemp -d)
+cd "$WORKDIR"
+curl -fsSL --retry 5 -o elastic-agent.tar.gz \
+  "https://artifacts.elastic.co/downloads/beats/elastic-agent/elastic-agent-$AGENT_VERSION-linux-arm64.tar.gz"
+tar xzf elastic-agent.tar.gz
+cd "elastic-agent-$AGENT_VERSION-linux-arm64"
+if ! systemctl is-active --quiet elastic-agent; then
+  ./elastic-agent install --non-interactive --url="${fleet_url}" --enrollment-token="${enrollment_token}"
+fi
+cd /
+
+# --- Start the workload ---
+cd "$APP"
+docker compose up -d --build
+echo "user-data complete"

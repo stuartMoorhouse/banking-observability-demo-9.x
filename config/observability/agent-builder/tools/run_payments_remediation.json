@@ -1,0 +1,20 @@
+{
+  "_endpoint": "POST /api/agent_builder/tools",
+  "_unverified": [
+    "Workflow tool type id 'workflow' and configuration keys (workflow_id, wait_for_completion) are not in the API field list; the docs describe the tool only as a UI form (Tools > New tool > Workflow). Create it in the UI if the POST is rejected, then assign it to the agent. configure script should substitute __WORKFLOW_ID__."
+  ],
+  "id": "run_payments_remediation",
+  "type": "workflow",
+  "description": "Run the Payments Remediation workflow: gathers payments latency and error context, opens an Observability Case and calls the webhook stub. Use only when the user asks to open a case or trigger remediation.",
+  "tags": [
+    "bank",
+    "workflow"
+  ],
+  "configuration": {
+    "workflow_id": "__WORKFLOW_ID__",
+    "wait_for_completion": true
+  },
+  "confirmation": {
+    "askUser": "once"
+  }
+}

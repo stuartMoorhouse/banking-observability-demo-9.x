@@ -1,0 +1,17 @@
+{
+  "_endpoint": "POST /api/agent_builder/tools (CONFIRMED, schema id/type/description/tags/configuration{query,params{type,description,optional,defaultValue}})",
+  "id": "open_alerts_and_cases",
+  "type": "esql",
+  "description": "Active Observability alerts for the bank rules (rule name, status, start time, reason). Cases are not queryable with ES|QL; to see or open a case use the payments remediation workflow tool.",
+  "tags": [
+    "bank",
+    "alerts"
+  ],
+  "configuration": {
+    "query": "FROM .alerts-observability.*,.alerts-stack.* | WHERE kibana.alert.status == \"active\" | KEEP @timestamp, kibana.alert.rule.name, kibana.alert.status, kibana.alert.start, kibana.alert.reason | SORT @timestamp DESC | LIMIT 20",
+    "params": {}
+  },
+  "_unverified": [
+    "ES|QL read access to the .alerts-* indices and the field names kibana.alert.* (standard alert document fields, not tested through Agent Builder). An empty-index error is possible before the first alert exists."
+  ]
+}

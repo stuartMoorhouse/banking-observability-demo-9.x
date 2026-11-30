@@ -1,0 +1,159 @@
+{
+  "_notes": "configure.sh should install prebuilt rules first (PUT /api/detection_engine/rules/prepackaged, or POST /api/security_solution/initialize with flows [\"init-prebuilt-rules\"]; both CONFIRMED), then resolve each name below with GET /api/detection_engine/rules/_find?filter=alert.attributes.params.immutable:true AND alert.attributes.name:\"...\" (or by listing and matching), enable the matches via POST /api/detection_engine/rules/_bulk_action {action:enable, ids:[...]}, and WARN on misses. Do not fail on misses. Names are from memory of the Elastic prebuilt ruleset and may have been renamed; confidence reflects that. Unverified endpoints: _bootstrap_prebuilt_rules and prebuilt/_perform_install were not found in the API reference, so they are not used.",
+  "rules": [
+    {
+      "name": "Suspicious MS Outlook Child Process",
+      "scenario": "chain1",
+      "confidence": "high"
+    },
+    {
+      "name": "Suspicious MS Office Child Process",
+      "scenario": "chain1",
+      "confidence": "high"
+    },
+    {
+      "name": "Suspicious PowerShell Engine ImageLoad",
+      "scenario": "chain1,fp-admin-scripts",
+      "confidence": "medium"
+    },
+    {
+      "name": "PowerShell Suspicious Payload Encoded and Compressed",
+      "scenario": "chain1,fp-admin-scripts",
+      "confidence": "medium"
+    },
+    {
+      "name": "Potential Credential Access via Windows Utilities",
+      "scenario": "chain1",
+      "confidence": "high"
+    },
+    {
+      "name": "Potential Credential Access via DuplicateHandle in LSASS",
+      "scenario": "chain1",
+      "confidence": "medium"
+    },
+    {
+      "name": "LSASS Memory Dump Creation",
+      "scenario": "chain1",
+      "confidence": "medium"
+    },
+    {
+      "name": "Suspicious Process Access via Direct System Call",
+      "scenario": "chain1",
+      "confidence": "medium"
+    },
+    {
+      "name": "Remote Execution via File Shares",
+      "scenario": "chain1",
+      "confidence": "medium"
+    },
+    {
+      "name": "Remotely Started Services via RPC",
+      "scenario": "chain1",
+      "confidence": "medium"
+    },
+    {
+      "name": "Service Command Lateral Movement",
+      "scenario": "chain1",
+      "confidence": "medium"
+    },
+    {
+      "name": "Cron Job Created or Modified",
+      "scenario": "chain2,fp-dev-installers",
+      "confidence": "high"
+    },
+    {
+      "name": "Systemd Service Created",
+      "scenario": "chain2",
+      "confidence": "medium"
+    },
+    {
+      "name": "Potential Linux Ransomware Note Creation Detected",
+      "scenario": "chain2",
+      "confidence": "medium"
+    },
+    {
+      "name": "Curl or Wget Spawned via Node.js",
+      "scenario": "none",
+      "confidence": "low"
+    },
+    {
+      "name": "Volume Shadow Copy Deleted or Resized via VssAdmin",
+      "scenario": "fp-backup-jobs",
+      "confidence": "high"
+    },
+    {
+      "name": "Volume Shadow Copy Deletion via WMIC",
+      "scenario": "fp-backup-jobs",
+      "confidence": "high"
+    },
+    {
+      "name": "Volume Shadow Copy Deletion via PowerShell",
+      "scenario": "fp-backup-jobs",
+      "confidence": "medium"
+    },
+    {
+      "name": "Backup Deletion with Wbadmin",
+      "scenario": "fp-backup-jobs",
+      "confidence": "high"
+    },
+    {
+      "name": "Potential Network Scan Executed From Host",
+      "scenario": "fp-vuln-scanner",
+      "confidence": "high"
+    },
+    {
+      "name": "Suspicious CronTab Creation or Modification",
+      "scenario": "chain2,fp-dev-installers",
+      "confidence": "high"
+    },
+    {
+      "name": "Third-party Backup Files Deleted via Unexpected Process",
+      "scenario": "fp-backup-jobs",
+      "confidence": "high"
+    },
+    {
+      "name": "Potential Port Scanning Activity from Compromised Host",
+      "scenario": "fp-vuln-scanner",
+      "confidence": "high"
+    },
+    {
+      "name": "File Downloaded by Curl/Wget and Piped to Interpreter",
+      "scenario": "chain2,fp-dev-installers",
+      "confidence": "high"
+    },
+    {
+      "name": "Curl or Wget Egress Network Connection via LoLBin",
+      "scenario": "chain2,fp-dev-installers",
+      "confidence": "high"
+    },
+    {
+      "name": "LSASS Process Access via Windows API",
+      "scenario": "chain1",
+      "confidence": "high"
+    },
+    {
+      "name": "Long Base64 Encoded Command via Scripting Interpreter",
+      "scenario": "chain1,fp-admin-scripts",
+      "confidence": "high"
+    },
+    {
+      "name": "Suspicious Windows Powershell Arguments",
+      "scenario": "fp-admin-scripts,chain1",
+      "confidence": "high"
+    }
+  ],
+  "enable_all_for_tags": [
+    "OS: Windows",
+    "OS: Linux",
+    "Data Source: Elastic Defend"
+  ],
+  "enable_all_for_tags_note": "Fallback. Tag filter should be AND of 'Data Source: Elastic Defend' with either OS tag, and only used if fewer than 5 named rules resolve. Enabling all is heavy; prefer the named list.",
+  "never_enable_names_containing": [
+    "Bitsadmin",
+    "BITS",
+    "CertUtil",
+    "Certutil"
+  ],
+  "never_enable_note": "Keeps the Continuous Threat Hunt seed (renamed bitsadmin copy, see threat-report.md) a true detection gap. If a prebuilt rule matching these is enabled, the hunt finding will have existing coverage.",
+  "_theme": "Banking demo. Same rule names as alert-zero-demo (inherited confidence levels). Chain 1 hosts are WIN-PAY-04 (payments workstation) and WIN-CARD-01 (card ops file server); chain 2 (Linux persistence) is run on the real Defend EC2 host. See scenarios.md for the exact generator contract."
+}

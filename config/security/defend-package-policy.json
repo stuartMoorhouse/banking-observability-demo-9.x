@@ -1,0 +1,27 @@
+{
+  "_endpoint": "POST /api/fleet/package_policies (CONFIRMED path, https://www.elastic.co/docs/api/doc/kibana-serverless/operation/operation-post-fleet-package-policies). Send kbn-xsrf: true.",
+  "_placeholders": ["__AGENT_POLICY_ID__", "__POLICY_NAME__", "__PACKAGE_VERSION__"],
+  "_unverified": [
+    "Inner shape of inputs[0].config.integration_config and policy.value is reconstructed from the Kibana UI and Elastic Defend Fleet payloads, not from the API reference. Verify against a policy created in the UI (GET /api/fleet/package_policies/{id}).",
+    "__PACKAGE_VERSION__ must be the installed endpoint package version; configure.sh should read it from GET /api/fleet/epm/packages/endpoint (item.version, or response.item.installationInfo.version)."
+  ],
+  "_fallback": "If the POST is rejected, call POST /api/security_solution/initialize with {\"flows\":[\"init-endpoint-protection\"]} (confirmed flow name) and then create the policy through the Fleet UI, or use GET /api/fleet/package_policies after a UI-created one as the template.",
+  "payload": {
+    "name": "__POLICY_NAME__",
+    "description": "Elastic Defend for the banking AlertZero demo (EDR Complete)",
+    "namespace": "default",
+    "policy_ids": ["__AGENT_POLICY_ID__"],
+    "enabled": true,
+    "package": {"name": "endpoint", "title": "Elastic Defend", "version": "__PACKAGE_VERSION__"},
+    "inputs": [
+      {
+        "type": "endpoint",
+        "enabled": true,
+        "streams": [],
+        "config": {
+          "integration_config": {"value": {"type": "endpoint", "endpointConfig": {"preset": "EDRComplete"}}}
+        }
+      }
+    ]
+  }
+}

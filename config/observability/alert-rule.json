@@ -1,0 +1,72 @@
+{
+  "_endpoint": "POST /api/alerting/rule/{id} (CONFIRMED path, Kibana Classic Alerting). Send kbn-xsrf: true. Placeholders: __WORKFLOW_ID__ (id returned by POST /api/workflows/workflow), __WEBHOOK_CONNECTOR_ID__ (bank-remediation-webhook).",
+  "_rule_id": "payments-slo-breach",
+  "_thresholds": "payments p99 > 500 ms or 5xx ratio > 5% over 5 minutes, at least 20 requests. Baseline p99 is roughly 100 ms; the fault script injects 800 ms latency or a 30% error rate.",
+  "_why_logs": "The rule evaluates the same payments fault from the service logs (logs.ecs.bank) because ES|QL rule support for the PROMQL source command inside the rule executor is not documented. The PromQL view of the same breach is on the dashboard. See _alternative_promql_rule.",
+  "_alternative_promql_rule": {
+    "_unverified": true,
+    "esql": "PROMQL index=metrics-bank.prometheus-* scrape_interval=15s time=?_tend p99=(histogram_quantile(0.99, sum by (le) (rate(bank_request_duration_seconds_bucket{service=\"payments\"})))) | WHERE p99 > 0.5",
+    "note": "Only use if the rule form accepts PROMQL and a time field; the rule needs a date column (step) as the time field."
+  },
+  "_unverified": [
+    "Classic .es-query params for ES|QL (searchType esqlQuery, esqlQuery.esql, timeField, size, threshold) written from the rule form model; verify with GET /api/alerting/rule/{id} on a rule created in the UI.",
+    "Workflow rule action (action type .workflows with params {subAction: run, subActionParams: {workflowId, summaryMode}}): the docs describe it only as a UI step (Rules > Actions > Workflows). If the API rejects it, attach the workflow in the UI; the webhook action is a fallback that does not need the workflow.",
+    "Universal Alerting (ES|QL rules with action policies and workflows) is documented for Serverless Observability as an alternative; this file uses Classic Alerting because the documented alert trigger setup targets Classic rules."
+  ],
+  "name": "Payments latency or error ratio breach",
+  "rule_type_id": ".es-query",
+  "consumer": "alerts",
+  "tags": [
+    "bank",
+    "payments",
+    "demo"
+  ],
+  "schedule": {
+    "interval": "1m"
+  },
+  "params": {
+    "searchType": "esqlQuery",
+    "esqlQuery": {
+      "esql": "FROM logs.ecs.bank | WHERE service.name == \"payments\" AND @timestamp >= NOW() - 5 minutes | STATS requests = COUNT(*), errors = COUNT(*) WHERE http.response.status_code >= 500, p99_ms = PERCENTILE(event.duration, 99) / 1000000.0 | EVAL error_ratio = TO_DOUBLE(errors) / requests | WHERE requests >= 20 AND (p99_ms > 500 OR error_ratio > 0.05)"
+    },
+    "timeField": "@timestamp",
+    "timeWindowSize": 5,
+    "timeWindowUnit": "m",
+    "size": 0,
+    "threshold": [
+      0
+    ],
+    "thresholdComparator": ">"
+  },
+  "actions": [
+    {
+      "group": "query matched",
+      "id": "__WORKFLOW_ACTION_CONNECTOR_ID__",
+      "_unverified": true,
+      "params": {
+        "subAction": "run",
+        "subActionParams": {
+          "workflowId": "__WORKFLOW_ID__",
+          "summaryMode": true
+        }
+      },
+      "frequency": {
+        "summary": true,
+        "notify_when": "onActionGroupChange",
+        "throttle": null
+      }
+    },
+    {
+      "group": "query matched",
+      "id": "__WEBHOOK_CONNECTOR_ID__",
+      "params": {
+        "body": "{\"rule\":\"{{rule.name}}\",\"reason\":\"{{context.message}}\",\"link\":\"{{context.link}}\"}"
+      },
+      "frequency": {
+        "summary": false,
+        "notify_when": "onActionGroupChange",
+        "throttle": null
+      }
+    }
+  ]
+}

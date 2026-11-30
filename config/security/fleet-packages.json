@@ -1,0 +1,12 @@
+{
+  "_endpoint": "POST /api/fleet/epm/packages/{name}/{version} (or POST /api/fleet/epm/packages/{name} for latest). Send kbn-xsrf: true. Body: {\"force\": true} is optional.",
+  "_endpoint_unverified": true,
+  "_notes": "Endpoint path is from general Fleet knowledge; not re-confirmed in this session. configure.sh should treat 404 on the unversioned form as a cue to GET /api/fleet/epm/packages/{name} for the latest version and retry with it. security_detection_engine can also be installed through POST /api/security_solution/initialize with flows [\"init-prebuilt-rules\", \"init-endpoint-protection\"] (CONFIRMED endpoint and flow names, https://www.elastic.co/docs/api/doc/kibana-serverless/operation/operation-initializesecuritysolution).",
+  "packages": [
+    {"name": "endpoint", "version": "latest", "purpose": "Elastic Defend. Creates logs-endpoint.events.process-*, .network-*, .file-*, .registry-*, .security-*, .library-*, and logs-endpoint.alerts-* templates and mappings."},
+    {"name": "system", "version": "latest", "purpose": "logs-system.security-*, logs-system.auth-*, logs-system.syslog-* templates for Linux host auth data and generic system logs."},
+    {"name": "windows", "version": "latest", "purpose": "logs-windows.powershell*, logs-windows.sysmon_operational-*, logs-windows.forwarded-* templates used by rules on Windows telemetry."},
+    {"name": "elastic_agent", "version": "latest", "purpose": "Agent monitoring data streams; harmless and installed by default on most projects."},
+    {"name": "security_detection_engine", "version": "latest", "purpose": "Prebuilt detection rules package. Normally installed by the prebuilt rules step; listed so ordering is explicit."}
+  ]
+}

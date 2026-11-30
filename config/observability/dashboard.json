@@ -1,0 +1,265 @@
+{
+  "_endpoint": "POST /api/dashboards (CONFIRMED path, Kibana Serverless Dashboards API). Strip underscore keys before sending.",
+  "_unverified": [
+    "PROMQL as an ES|QL data_source inside a dashboard vis panel (documented for Kibana dashboards in the PROMQL command page, panel schema per kibana-dashboards skill, not tested).",
+    "xy layer breakdown_by with an ES|QL column; if rejected drop it and use one panel per service.",
+    "Instant PROMQL with time=?_tend for the metric panel."
+  ],
+  "_fallback": "If panels are rejected, build the four panels in Discover/Lens with the queries in promql-queries.json (or the logs ES|QL fallbacks) and save the dashboard by hand.",
+  "title": "Bank Prometheus Overview",
+  "description": "Payments latency, error ratio, throughput and host CPU from Prometheus remote write via the PROMQL command",
+  "time_range": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "type": "vis",
+      "id": "payments-p99-(s)",
+      "grid": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 5
+      },
+      "config": {
+        "title": "",
+        "type": "metric",
+        "data_source": {
+          "type": "esql",
+          "query": "PROMQL index=metrics-bank.prometheus-* scrape_interval=15s time=?_tend payments_p99=(histogram_quantile(0.99, sum by (le) (rate(bank_request_duration_seconds_bucket{service=\"payments\"}))))"
+        },
+        "metrics": [
+          {
+            "type": "primary",
+            "column": "payments_p99",
+            "label": "Payments p99 (s)"
+          }
+        ]
+      }
+    },
+    {
+      "type": "vis",
+      "id": "host-cpu-(%)",
+      "grid": {
+        "x": 24,
+        "y": 0,
+        "w": 24,
+        "h": 5
+      },
+      "config": {
+        "title": "",
+        "type": "metric",
+        "data_source": {
+          "type": "esql",
+          "query": "PROMQL index=metrics-bank.prometheus-* scrape_interval=15s time=?_tend cpu_pct=(100 * (1 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}))))"
+        },
+        "metrics": [
+          {
+            "type": "primary",
+            "column": "cpu_pct",
+            "label": "Host CPU (%)"
+          }
+        ]
+      }
+    },
+    {
+      "type": "vis",
+      "id": "payments-p99-latency-(seconds)",
+      "grid": {
+        "x": 0,
+        "y": 5,
+        "w": 24,
+        "h": 11
+      },
+      "config": {
+        "title": "Payments p99 latency (seconds)",
+        "type": "xy",
+        "axis": {
+          "x": {
+            "title": {
+              "visible": false
+            },
+            "scale": "temporal",
+            "domain": {
+              "type": "fit",
+              "rounding": false
+            }
+          },
+          "y": {
+            "title": {
+              "visible": false
+            }
+          }
+        },
+        "layers": [
+          {
+            "type": "line",
+            "data_source": {
+              "type": "esql",
+              "query": "PROMQL index=metrics-bank.prometheus-* scrape_interval=15s payments_p99=(histogram_quantile(0.99, sum by (le) (rate(bank_request_duration_seconds_bucket{service=\"payments\"}))))"
+            },
+            "x": {
+              "column": "step"
+            },
+            "y": [
+              {
+                "column": "payments_p99"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "vis",
+      "id": "5xx-error-ratio-by-service",
+      "grid": {
+        "x": 24,
+        "y": 5,
+        "w": 24,
+        "h": 11
+      },
+      "config": {
+        "title": "5xx error ratio by service",
+        "type": "xy",
+        "axis": {
+          "x": {
+            "title": {
+              "visible": false
+            },
+            "scale": "temporal",
+            "domain": {
+              "type": "fit",
+              "rounding": false
+            }
+          },
+          "y": {
+            "title": {
+              "visible": false
+            }
+          }
+        },
+        "layers": [
+          {
+            "type": "line",
+            "data_source": {
+              "type": "esql",
+              "query": "PROMQL index=metrics-bank.prometheus-* scrape_interval=15s error_ratio=(sum by (service) (rate(bank_http_requests_total{code=~\"5..\"})) / sum by (service) (rate(bank_http_requests_total)))"
+            },
+            "x": {
+              "column": "step"
+            },
+            "y": [
+              {
+                "column": "error_ratio"
+              }
+            ],
+            "breakdown_by": {
+              "column": "service"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "vis",
+      "id": "request-rate-by-service-(req/s)",
+      "grid": {
+        "x": 0,
+        "y": 16,
+        "w": 24,
+        "h": 11
+      },
+      "config": {
+        "title": "Request rate by service (req/s)",
+        "type": "xy",
+        "axis": {
+          "x": {
+            "title": {
+              "visible": false
+            },
+            "scale": "temporal",
+            "domain": {
+              "type": "fit",
+              "rounding": false
+            }
+          },
+          "y": {
+            "title": {
+              "visible": false
+            }
+          }
+        },
+        "layers": [
+          {
+            "type": "line",
+            "data_source": {
+              "type": "esql",
+              "query": "PROMQL index=metrics-bank.prometheus-* scrape_interval=15s req_rate=(sum by (service) (rate(bank_http_requests_total)))"
+            },
+            "x": {
+              "column": "step"
+            },
+            "y": [
+              {
+                "column": "req_rate"
+              }
+            ],
+            "breakdown_by": {
+              "column": "service"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "vis",
+      "id": "host-cpu-utilisation-(%)",
+      "grid": {
+        "x": 24,
+        "y": 16,
+        "w": 24,
+        "h": 11
+      },
+      "config": {
+        "title": "Host CPU utilisation (%)",
+        "type": "xy",
+        "axis": {
+          "x": {
+            "title": {
+              "visible": false
+            },
+            "scale": "temporal",
+            "domain": {
+              "type": "fit",
+              "rounding": false
+            }
+          },
+          "y": {
+            "title": {
+              "visible": false
+            }
+          }
+        },
+        "layers": [
+          {
+            "type": "line",
+            "data_source": {
+              "type": "esql",
+              "query": "PROMQL index=metrics-bank.prometheus-* scrape_interval=15s cpu_pct=(100 * (1 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}))))"
+            },
+            "x": {
+              "column": "step"
+            },
+            "y": [
+              {
+                "column": "cpu_pct"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

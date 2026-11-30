@@ -1,0 +1,55 @@
+{
+  "_notes": "Fictional. AlertZero builds threat reports itself from fixed public feeds (Elastic Security Labs, CISA, UK NCSC, CERT-FR, CERT-EU); you cannot add feeds or supply a report via a documented API (https://www.elastic.co/docs/solutions/security/alertzero/threat-reports). This file is therefore a presenter and generator reference. The hunt works only if Continuous Threat Hunt matches activity to a processed report; seeded events guarantee the observable exists. Any ingestion of this report into AlertZero storage is unverified and not attempted.",
+  "_unverified": true,
+  "title": "Renamed BITS transfer utility used for staged payload retrieval (fictional)",
+  "published": "2026-11-20",
+  "tlp": "CLEAR",
+  "fictional": true,
+  "attribution": "None. Unattributed activity cluster.",
+  "summary": "An unattributed cluster copies the signed Windows BITS administration utility to a user-writable path under a benign-looking name and uses its transfer verb to pull staged files, evading detections keyed on the original process name.",
+  "mitre_attack": [
+    {"id": "T1197", "name": "BITS Jobs"},
+    {"id": "T1036.003", "name": "Masquerading: Rename System Utilities"},
+    {"id": "T1105", "name": "Ingress Tool Transfer"},
+    {"id": "T1218", "name": "System Binary Proxy Execution"}
+  ],
+  "observables": {
+    "events": [
+      {
+        "dataset": "endpoint.events.process",
+        "event.category": "process",
+        "event.type": "start",
+        "process.name": "svcsync.exe",
+        "process.pe.original_file_name": "bitsadmin.exe",
+        "process.executable_pattern": "C:\\Users\\*\\AppData\\Local\\Temp\\svcsync.exe",
+        "process.command_line_pattern": "svcsync.exe /transfer * /download /priority foreground http://*.example/* C:\\Users\\*\\AppData\\Local\\Temp\\*",
+        "process.parent.name": "cmd.exe"
+      },
+      {
+        "dataset": "endpoint.events.network",
+        "event.category": "network",
+        "process.name": "svcsync.exe",
+        "destination.ip": "203.0.113.45",
+        "destination.port": 80
+      },
+      {
+        "dataset": "endpoint.events.file",
+        "event.category": "file",
+        "event.action": "creation",
+        "file.name_pattern": "*.dat",
+        "file.path_pattern": "C:\\Users\\*\\AppData\\Local\\Temp\\*"
+      }
+    ],
+    "hosts": ["WIN-PAY-04", "WIN-CARD-01"],
+    "timeframe": "last 48 hours relative to demo run; 3 to 6 executions per host, 1 to 4 hours apart"
+  },
+  "iocs": {
+    "domains": ["cdn-update.stage.example", "pkg-sync.stage.example"],
+    "ips": ["203.0.113.45", "198.51.100.77"],
+    "urls": ["http://cdn-update.stage.example/a/update.dat", "http://pkg-sync.stage.example/b/cfg.dat"],
+    "file_names": ["svcsync.exe", "update.dat", "cfg.dat"],
+    "sha256": ["0000000000000000000000000000000000000000000000000000000000000000"]
+  },
+  "detection_gap": "No prebuilt rule enabled in the demo matches a renamed BITS utility. Rules keyed on process.name == bitsadmin.exe are intentionally not enabled.",
+  "hunt_hypothesis": "Find process starts where process.pe.original_file_name is bitsadmin.exe and process.name is not bitsadmin.exe, with /transfer in the command line."
+}

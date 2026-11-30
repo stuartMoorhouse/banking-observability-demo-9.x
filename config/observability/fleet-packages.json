@@ -1,0 +1,46 @@
+{
+  "_endpoint": "Packages: POST /api/fleet/epm/packages/{name} (install latest). Policies: POST /api/fleet/package_policies (path confirmed in Kibana Serverless API reference). Send kbn-xsrf: true and Authorization: ApiKey.",
+  "_endpoint_unverified": true,
+  "_placeholders": [
+    "__KIBANA_URL__",
+    "__POLICY_ID__",
+    "__SYSTEM_VERSION__"
+  ],
+  "_notes": {
+    "agent_policy": "__POLICY_ID__ is the Fleet agent policy the Host A agent is enrolled in (created by Terraform or by configure-observability.sh).",
+    "app_logs": "Application logs are NOT shipped through Fleet: the Custom Logs (Filestream) input package could not be created through the Fleet API (404 Stream template not found, for dataset bank.app and filestream.generic; simplified format: Stream not found). Logs are shipped by a Filebeat container (config/host-a/filebeat.yml) to the logs.ecs wired stream; scripts/configure-observability.sh creates the child stream logs.ecs.bank (routing on service.name) and maps http.response.status_code, event.duration, error.message and transaction.id."
+  },
+  "_unverified": [
+    "Endpoint path POST /api/fleet/epm/packages/{name} (general Fleet knowledge, not re-confirmed). Fall back to GET /api/fleet/epm/packages/{name} to read the latest version, then POST /api/fleet/epm/packages/{name}/{version}.",
+    "System integration payload relies on package defaults when inputs are omitted; verify the created policy enables the metrics inputs."
+  ],
+  "packages": [
+    {
+      "name": "system",
+      "version": "latest",
+      "purpose": "Host monitoring: logs-system.*, metrics-system.cpu/memory/filesystem/network/load."
+    },
+    {
+      "name": "elastic_agent",
+      "version": "latest",
+      "purpose": "Agent self-monitoring data streams."
+    }
+  ],
+  "package_policies": [
+    {
+      "name": "bank-system",
+      "payload": {
+        "name": "bank-system",
+        "description": "Host metrics and logs for Host A",
+        "namespace": "default",
+        "policy_ids": [
+          "__POLICY_ID__"
+        ],
+        "package": {
+          "name": "system",
+          "version": "__SYSTEM_VERSION__"
+        }
+      }
+    }
+  ]
+}

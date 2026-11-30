@@ -1,0 +1,98 @@
+{
+  "_notes": "Marks a SUBSET of false-positive alerts so Rule Tuning has work. Only groups listed in selected_groups are touched; the other groups are left for Alert Triage to propose closing. Step 1 finds alert IDs, step 2 tags, step 3 closes. Group queries match scenarios.md exactly (host, user and process names the generator must use).",
+  "selected_groups": [
+    "backup-jobs"
+  ],
+  "groups": {
+    "admin-scripts": {
+      "kql": "host.name:(WIN-IT-* or WIN-DEPLOY-*) and user.name:\"svc-deploy\" and process.parent.name:(\"ccmexec.exe\" or \"ansible-runner.exe\")",
+      "note": "Group admin-scripts; label fp_group=admin-scripts. Not selected."
+    },
+    "vuln-scanner": {
+      "kql": "source.ip:__SCANNER_IP__ or user.name:\"svc-scan\"",
+      "note": "__SCANNER_IP__ = 198.51.100.77. Not selected."
+    },
+    "backup-jobs": {
+      "kql": "user.name:\"svc_backup\" and process.parent.name:\"veeamagent.exe\" and process.name:(\"vssadmin.exe\" or \"wmic.exe\" or \"wbadmin.exe\")",
+      "note": "Selected for Rule Tuning (closed as false_positive and tagged)."
+    },
+    "dev-installers": {
+      "kql": "host.name:BLD-LNX-* and user.name:\"dev-ci\"",
+      "note": "Not selected."
+    }
+  },
+  "step1_find_alert_ids": {
+    "endpoint": "POST /api/detection_engine/signals/search (CONFIRMED)",
+    "body": {
+      "size": 1000,
+      "_source": false,
+      "query": {
+        "bool": {
+          "filter": [
+            {
+              "term": {
+                "kibana.alert.workflow_status": "open"
+              }
+            },
+            {
+              "query_string": {
+                "query": "__KQL_AS_LUCENE__"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "note": "KQL is not accepted here; convert the group's query to Lucene/query_string (host.name:(A OR B) AND ...) or use kuery via a bool of match clauses. Collect hits.hits[]._id."
+  },
+  "step2_tag": {
+    "endpoint": "POST /api/detection_engine/signals/tags (CONFIRMED)",
+    "body": {
+      "ids": [
+        "__ALERT_IDS__"
+      ],
+      "tags": {
+        "tags_to_add": [
+          "False Positive"
+        ],
+        "tags_to_remove": []
+      }
+    },
+    "note": "Per the API reference this endpoint accepts ids; the description also mentions queries but no query field is listed, so use ids. Batch in chunks of 500."
+  },
+  "step3_close": {
+    "endpoint": "POST /api/detection_engine/signals/status (CONFIRMED)",
+    "body_by_ids": {
+      "signal_ids": [
+        "__ALERT_IDS__"
+      ],
+      "status": "closed",
+      "reason": "false_positive"
+    },
+    "body_by_query": {
+      "status": "closed",
+      "reason": "false_positive",
+      "conflicts": "proceed",
+      "query": {
+        "bool": {
+          "filter": [
+            {
+              "query_string": {
+                "query": "__KQL_AS_LUCENE__"
+              }
+            },
+            {
+              "term": {
+                "kibana.alert.workflow_status": "open"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "note": "reason is one of false_positive, duplicate, true_positive, benign_positive, automated_closure, other (verified against the live API). Rule Tuning analyzes alerts marked as false positives (https://www.elastic.co/docs/solutions/security/alertzero/set-up-alertzero). Whether the Worker keys on the close reason, a tag, or both is unverified, so do both."
+  },
+  "_unverified": [
+    "How Rule Tuning detects 'marked as false positive' (close reason vs tag)"
+  ]
+}

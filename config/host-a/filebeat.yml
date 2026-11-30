@@ -1,0 +1,30 @@
+# Ships the banking service JSON logs to the logs.ecs wired stream of the Observability project.
+# Streams routes service.name in (payments, accounts, card-auth, fraud-check) to the child stream
+# logs.ecs.bank (created by scripts/configure-observability.sh). Values come from /opt/bank/.env.
+filebeat.inputs:
+  - type: filestream
+    id: bank-app
+    enabled: true
+    index: logs.ecs
+    paths:
+      - /var/log/bank/*.log
+    parsers:
+      - ndjson:
+          target: ""
+          overwrite_keys: true
+          expand_keys: true
+          add_error_key: true
+
+# Wired streams manage their own templates and lifecycle.
+setup:
+  template:
+    enabled: false
+  ilm:
+    enabled: false
+
+output.elasticsearch:
+  hosts: ["${ES_URL}:443"]
+  username: "${ES_USERNAME}"
+  password: "${ES_PASSWORD}"
+
+logging.level: info

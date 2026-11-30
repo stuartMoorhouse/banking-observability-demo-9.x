@@ -1,0 +1,113 @@
+# Payments remediation workflow (Observability Serverless)
+#
+# WHAT IT DOES
+# Triggered by the alerting rule "Payments latency or error ratio breach" (or run manually / from the
+# Bank Ops Assistant agent). It
+#   1. queries recent payments latency and errors with ES|QL,
+#   2. opens an Observability Case with that context,
+#   3. posts the evidence as a case comment,
+#   4. calls a webhook stub (https://httpbin.org/post, placeholder for a paging / ITSM / chat endpoint).
+#
+# SETUP
+#   - Create with POST /api/workflows/workflow {"id": "payments-remediation", "yaml": "<this file>"} (path confirmed).
+#   - Attach to the rule: Rules > "Payments latency or error ratio breach" > Actions > Add action > Workflows.
+#     An alert trigger does nothing until the workflow is attached to the rule's Actions.
+#
+# Step types used, all confirmed in the Workflows docs or ../elastic-workflow-examples:
+#   elasticsearch.esql.query, cases.createCase (owner: observability), cases.addComment, http, console.
+# UNVERIFIED: the exact shape of steps.<name>.output for elasticsearch.esql.query is taken from the
+# siem-alert-triage example (output.columns / output.values with format: json).
+
+version: '1'
+name: Payments Remediation
+enabled: true
+description: >-
+  Enriches a payments latency or error alert with ES|QL, opens a Case, and calls a webhook stub.
+
+triggers:
+  - type: alert
+  - type: manual
+
+consts:
+  webhook_url: "https://httpbin.org/post"
+
+inputs:
+  - name: reason
+    type: string
+    required: false
+
+steps:
+  - name: recent_payments_health
+    type: elasticsearch.esql.query
+    with:
+      format: json
+      query: >
+        FROM logs.ecs.bank
+        | WHERE service.name == "payments" AND @timestamp >= NOW() - 15 minutes
+        | STATS requests = COUNT(*), errors = COUNT(*) WHERE http.response.status_code >= 500,
+                p99_ms = PERCENTILE(event.duration, 99) / 1000000.0,
+                max_ms = MAX(event.duration) / 1000000.0
+        | EVAL error_ratio = ROUND(TO_DOUBLE(errors) / requests, 4)
+        | KEEP requests, errors, error_ratio, p99_ms, max_ms
+
+  - name: recent_payments_errors
+    type: elasticsearch.esql.query
+    with:
+      format: json
+      query: >
+        FROM logs.ecs.bank
+        | WHERE service.name == "payments" AND http.response.status_code >= 500 AND @timestamp >= NOW() - 15 minutes
+        | STATS count = COUNT(*) BY error.message
+        | SORT count DESC
+        | LIMIT 5
+
+  - name: create_case
+    type: cases.createCase
+    with:
+      title: "Payments degradation: {{ event.rule.name | default: 'manual run' }}"
+      description: |
+        Automated case opened by the Payments Remediation workflow.
+
+        Trigger: {{ event.rule.name | default: inputs.reason | default: 'manual run' }}
+
+        Last 15 minutes, payments service (columns: {{ steps.recent_payments_health.output.columns | json }}):
+        {{ steps.recent_payments_health.output.values | json }}
+
+        Top error messages:
+        {{ steps.recent_payments_errors.output.values | json }}
+      owner: observability
+      severity: high
+      tags:
+        - bank
+        - payments
+        - automated
+
+  - name: add_evidence_comment
+    type: cases.addComment
+    with:
+      case_id: "{{ steps.create_case.output.case.id }}"
+      comment: |
+        Next checks: open the "Bank Prometheus Overview" dashboard, then ask the Bank Ops Assistant
+        "Why is payments slow?". Fault control endpoint on Host A: POST /admin/fault on port 8081 with {"mode":"off"} clears it.
+
+  - name: call_webhook_stub
+    type: http
+    on-failure:
+      continue: true
+    with:
+      url: "{{ consts.webhook_url }}"
+      method: POST
+      headers:
+        Content-Type: application/json
+      body:
+        source: elastic-observability
+        service: payments
+        case_id: "{{ steps.create_case.output.case.id }}"
+        rule: "{{ event.rule.name | default: 'manual run' }}"
+        summary: "Payments latency or error ratio breached"
+      timeout: 30s
+
+  - name: done
+    type: console
+    with:
+      message: "Case {{ steps.create_case.output.case.id }} opened; webhook stub status {{ steps.call_webhook_stub.output.status }}"

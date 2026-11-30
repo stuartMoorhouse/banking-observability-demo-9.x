@@ -1,0 +1,27 @@
+{
+  "_endpoint": "POST /api/agent_builder/tools (CONFIRMED, schema id/type/description/tags/configuration{query,params{type,description,optional,defaultValue}})",
+  "id": "recent_error_logs",
+  "type": "esql",
+  "description": "Most recent error log lines for a banking service, with status code, duration in ms, transaction id and error message. Use to explain what the errors are.",
+  "tags": [
+    "bank",
+    "observability"
+  ],
+  "configuration": {
+    "query": "FROM logs.ecs.bank | WHERE service.name == ?service AND http.response.status_code >= 500 AND @timestamp >= NOW() - TO_TIMEDURATION(CONCAT(TO_STRING(?lookback_minutes), \" minutes\")) | EVAL duration_ms = event.duration / 1000000.0 | KEEP @timestamp, service.name, http.response.status_code, duration_ms, transaction.id, error.message | SORT @timestamp DESC | LIMIT 20",
+    "params": {
+      "service": {
+        "type": "string",
+        "description": "Service name: payments, accounts, card-auth or fraud-check. Default payments.",
+        "optional": true,
+        "defaultValue": "payments"
+      },
+      "lookback_minutes": {
+        "type": "integer",
+        "description": "How many minutes back to look. Default 15.",
+        "optional": true,
+        "defaultValue": 15
+      }
+    }
+  }
+}

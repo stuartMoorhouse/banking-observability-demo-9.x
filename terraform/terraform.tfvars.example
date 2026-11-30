@@ -1,0 +1,10 @@
+region = "us-east-1"
+prefix = "bank-demo"
+
+aws_tags = {
+  division   = "your-division"
+  org        = "your-org"
+  team       = "your-team"
+  project    = "your-project"
+  keep-until = "YYYY-MM-DD"
+}

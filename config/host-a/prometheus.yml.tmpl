@@ -1,0 +1,42 @@
+# Rendered by user-data (envsubst of ES_REMOTE_WRITE_URL, ES_USERNAME, ES_PASSWORD from /opt/bank/.env):
+#   ES_REMOTE_WRITE_URL  Direct Elasticsearch endpoint with path routing:
+#                        https://<es>/_prometheus/metrics/<dataset>/<namespace>/api/v1/write
+#   ES_USERNAME/PASSWORD Observability project admin credentials (Terraform cannot create an API key).
+#
+# Samples land in metrics-bank.prometheus-default. The Managed Prometheus Remote Write endpoint
+# (ApiKey with event:write for apm; routing by labels only) is the documented Serverless alternative,
+# but its URL is shown only in the Elastic Cloud console, so it is not used here.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: payments
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["payments:8081"]
+  - job_name: accounts
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["accounts:8082"]
+  - job_name: card-auth
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["card-auth:8083"]
+  - job_name: fraud-check
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["fraud-check:8084"]
+  - job_name: node
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["node-exporter:9100"]
+
+remote_write:
+  - url: "${ES_REMOTE_WRITE_URL}"
+    basic_auth:
+      username: "${ES_USERNAME}"
+      password: "${ES_PASSWORD}"
+    queue_config:
+      max_samples_per_send: 2000
+      batch_send_deadline: 5s
