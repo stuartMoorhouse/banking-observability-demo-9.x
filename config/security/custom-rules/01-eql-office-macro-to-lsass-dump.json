@@ -1,0 +1,24 @@
+{
+  "rule_id": "bank-demo-eql-office-to-lsass",
+  "name": "Bank - Word Macro PowerShell Followed by LSASS Dump",
+  "description": "EQL sequence on one host: PowerShell started by Word, then rundll32 loading comsvcs.dll MiniDump within 15 minutes. Mirrors the payments workstation phishing chain.",
+  "type": "eql",
+  "language": "eql",
+  "index": ["logs-endpoint.events.process-*"],
+  "query": "sequence by host.id with maxspan=15m\n  [process where event.type == \"start\" and process.name : \"powershell.exe\" and process.parent.name : \"WINWORD.EXE\"]\n  [process where event.type == \"start\" and process.name : \"rundll32.exe\" and process.command_line : \"*comsvcs*MiniDump*\"]",
+  "severity": "critical",
+  "risk_score": 90,
+  "interval": "5m",
+  "from": "now-30m",
+  "max_signals": 100,
+  "enabled": true,
+  "tags": ["Bank Demo", "Detection Engineering", "Domain: Endpoint", "OS: Windows"],
+  "threat": [
+    {"framework": "MITRE ATT&CK", "tactic": {"id": "TA0002", "name": "Execution", "reference": "https://attack.mitre.org/tactics/TA0002/"},
+     "technique": [{"id": "T1059", "name": "Command and Scripting Interpreter", "reference": "https://attack.mitre.org/techniques/T1059/",
+                    "subtechnique": [{"id": "T1059.001", "name": "PowerShell", "reference": "https://attack.mitre.org/techniques/T1059/001/"}]}]},
+    {"framework": "MITRE ATT&CK", "tactic": {"id": "TA0006", "name": "Credential Access", "reference": "https://attack.mitre.org/tactics/TA0006/"},
+     "technique": [{"id": "T1003", "name": "OS Credential Dumping", "reference": "https://attack.mitre.org/techniques/T1003/",
+                    "subtechnique": [{"id": "T1003.001", "name": "LSASS Memory", "reference": "https://attack.mitre.org/techniques/T1003/001/"}]}]}
+  ]
+}

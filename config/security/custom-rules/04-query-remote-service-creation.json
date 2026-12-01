@@ -1,0 +1,23 @@
+{
+  "rule_id": "bank-demo-query-remote-sc-create",
+  "name": "Bank - Remote Service Creation via sc.exe",
+  "description": "Custom query: sc.exe creating a service on a remote host (UNC target in the command line), as used to run svcupdate.exe on WIN-CARD-01.",
+  "type": "query",
+  "language": "kuery",
+  "index": ["logs-endpoint.events.process-*"],
+  "query": "event.category : \"process\" and event.type : \"start\" and process.name : \"sc.exe\" and process.command_line : *\\\\\\\\* and process.command_line : *create*",
+  "severity": "high",
+  "risk_score": 73,
+  "interval": "5m",
+  "from": "now-30m",
+  "max_signals": 100,
+  "enabled": true,
+  "tags": ["Bank Demo", "Detection Engineering", "Domain: Endpoint", "OS: Windows"],
+  "threat": [
+    {"framework": "MITRE ATT&CK", "tactic": {"id": "TA0003", "name": "Persistence", "reference": "https://attack.mitre.org/tactics/TA0003/"},
+     "technique": [{"id": "T1543", "name": "Create or Modify System Process", "reference": "https://attack.mitre.org/techniques/T1543/",
+                    "subtechnique": [{"id": "T1543.003", "name": "Windows Service", "reference": "https://attack.mitre.org/techniques/T1543/003/"}]}]},
+    {"framework": "MITRE ATT&CK", "tactic": {"id": "TA0008", "name": "Lateral Movement", "reference": "https://attack.mitre.org/tactics/TA0008/"},
+     "technique": [{"id": "T1021", "name": "Remote Services", "reference": "https://attack.mitre.org/techniques/T1021/"}]}
+  ]
+}

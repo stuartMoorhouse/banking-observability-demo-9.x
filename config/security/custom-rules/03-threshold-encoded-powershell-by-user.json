@@ -1,0 +1,21 @@
+{
+  "rule_id": "bank-demo-threshold-encoded-ps",
+  "name": "Bank - Burst of Encoded PowerShell by One Account",
+  "description": "Threshold: 10 or more encoded PowerShell executions by the same user in the window. Deliberately fires on the svc-deploy admin automation so the demo can show tuning with an exception.",
+  "type": "threshold",
+  "language": "kuery",
+  "index": ["logs-endpoint.events.process-*"],
+  "query": "event.category : \"process\" and event.type : \"start\" and process.name : \"powershell.exe\" and process.args : (\"-enc\" or \"-EncodedCommand\")",
+  "threshold": {"field": ["user.name"], "value": 10},
+  "severity": "medium",
+  "risk_score": 47,
+  "interval": "5m",
+  "from": "now-60m",
+  "max_signals": 100,
+  "enabled": true,
+  "tags": ["Bank Demo", "Detection Engineering", "Domain: Endpoint", "OS: Windows"],
+  "threat": [
+    {"framework": "MITRE ATT&CK", "tactic": {"id": "TA0005", "name": "Defense Evasion", "reference": "https://attack.mitre.org/tactics/TA0005/"},
+     "technique": [{"id": "T1027", "name": "Obfuscated Files or Information", "reference": "https://attack.mitre.org/techniques/T1027/"}]}
+  ]
+}

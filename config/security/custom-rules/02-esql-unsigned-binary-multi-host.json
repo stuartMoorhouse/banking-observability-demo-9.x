@@ -1,0 +1,19 @@
+{
+  "rule_id": "bank-demo-esql-unsigned-multi-host",
+  "name": "Bank - Unsigned Binary Executed on Multiple Hosts",
+  "description": "ES|QL aggregation: the same unsigned Windows executable name started on two or more hosts in the window. Catches lateral tool transfer such as svcupdate.exe moving from WIN-PAY-04 to WIN-CARD-01.",
+  "type": "esql",
+  "language": "esql",
+  "query": "FROM logs-endpoint.events.process-*\n| WHERE host.os.type == \"windows\" AND event.type == \"start\" AND process.code_signature.exists == false\n| STATS host_count = COUNT_DISTINCT(host.name), executions = COUNT(*), hosts = VALUES(host.name) BY process.name\n| WHERE host_count >= 2",
+  "severity": "high",
+  "risk_score": 73,
+  "interval": "5m",
+  "from": "now-30m",
+  "max_signals": 100,
+  "enabled": true,
+  "tags": ["Bank Demo", "Detection Engineering", "Domain: Endpoint", "OS: Windows"],
+  "threat": [
+    {"framework": "MITRE ATT&CK", "tactic": {"id": "TA0008", "name": "Lateral Movement", "reference": "https://attack.mitre.org/tactics/TA0008/"},
+     "technique": [{"id": "T1570", "name": "Lateral Tool Transfer", "reference": "https://attack.mitre.org/techniques/T1570/"}]}
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "_notes": "Tuning step. Each entry attaches one rule-specific exception list. Target by rule_id (custom rules) or prebuilt_name (resolved to the installed prebuilt rule). Entries inside an item are ANDed; items are ORed. The exception is deliberately narrow: the svc-deploy account AND the two known automation parents, so an attacker using encoded PowerShell under another account or parent still alerts.",
+  "exceptions": [
+    {
+      "rule_id": "bank-demo-threshold-encoded-ps",
+      "list_id": "bank-demo-tuning-encoded-ps-threshold",
+      "name": "Bank demo tuning: svc-deploy automation",
+      "description": "Encoded PowerShell from the deployment service account launched by SCCM (ccmexec.exe) or Ansible (ansible-runner.exe).",
+      "items": [
+        {
+          "name": "svc-deploy via ccmexec or ansible-runner",
+          "entries": [
+            {"field": "user.name", "operator": "included", "type": "match", "value": "svc-deploy"},
+            {"field": "process.parent.name", "operator": "included", "type": "match_any", "value": ["ccmexec.exe", "ansible-runner.exe"]}
+          ]
+        }
+      ]
+    },
+    {
+      "prebuilt_name": "PowerShell Suspicious Payload Encoded and Compressed",
+      "list_id": "bank-demo-tuning-encoded-ps-prebuilt",
+      "name": "Bank demo tuning: svc-deploy automation",
+      "description": "Same known-good automation pattern as the custom threshold rule.",
+      "items": [
+        {
+          "name": "svc-deploy via ccmexec or ansible-runner",
+          "entries": [
+            {"field": "user.name", "operator": "included", "type": "match", "value": "svc-deploy"},
+            {"field": "process.parent.name", "operator": "included", "type": "match_any", "value": ["ccmexec.exe", "ansible-runner.exe"]}
+          ]
+        }
+      ]
+    }
+  ]
+}
