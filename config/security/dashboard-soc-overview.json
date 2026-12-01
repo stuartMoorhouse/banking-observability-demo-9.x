@@ -1,0 +1,350 @@
+{
+  "title": "Bank SOC Overview",
+  "description": "Security alerts by severity, rule, host and MITRE tactic, plus the custom detection rules",
+  "time_range": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "type": "vis",
+      "id": "alerts",
+      "grid": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 5
+      },
+      "config": {
+        "title": "",
+        "type": "metric",
+        "data_source": {
+          "type": "esql",
+          "query": "FROM .alerts-security.alerts-* | WHERE @timestamp >= ?_tstart AND @timestamp <= ?_tend | STATS `Alerts` = COUNT(*)"
+        },
+        "metrics": [
+          {
+            "type": "primary",
+            "column": "Alerts"
+          }
+        ]
+      }
+    },
+    {
+      "type": "vis",
+      "id": "crit-high",
+      "grid": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 5
+      },
+      "config": {
+        "title": "",
+        "type": "metric",
+        "data_source": {
+          "type": "esql",
+          "query": "FROM .alerts-security.alerts-* | WHERE @timestamp >= ?_tstart AND @timestamp <= ?_tend | STATS `Critical and high` = COUNT(*) WHERE kibana.alert.severity IN (\"critical\", \"high\")"
+        },
+        "metrics": [
+          {
+            "type": "primary",
+            "column": "Critical and high"
+          }
+        ]
+      }
+    },
+    {
+      "type": "vis",
+      "id": "hosts",
+      "grid": {
+        "x": 24,
+        "y": 0,
+        "w": 12,
+        "h": 5
+      },
+      "config": {
+        "title": "",
+        "type": "metric",
+        "data_source": {
+          "type": "esql",
+          "query": "FROM .alerts-security.alerts-* | WHERE @timestamp >= ?_tstart AND @timestamp <= ?_tend | STATS `Hosts affected` = COUNT_DISTINCT(host.name)"
+        },
+        "metrics": [
+          {
+            "type": "primary",
+            "column": "Hosts affected"
+          }
+        ]
+      }
+    },
+    {
+      "type": "vis",
+      "id": "rules",
+      "grid": {
+        "x": 36,
+        "y": 0,
+        "w": 12,
+        "h": 5
+      },
+      "config": {
+        "title": "",
+        "type": "metric",
+        "data_source": {
+          "type": "esql",
+          "query": "FROM .alerts-security.alerts-* | WHERE @timestamp >= ?_tstart AND @timestamp <= ?_tend | STATS `Rules firing` = COUNT_DISTINCT(kibana.alert.rule.name)"
+        },
+        "metrics": [
+          {
+            "type": "primary",
+            "column": "Rules firing"
+          }
+        ]
+      }
+    },
+    {
+      "type": "vis",
+      "id": "alerts-over-time",
+      "grid": {
+        "x": 0,
+        "y": 5,
+        "w": 28,
+        "h": 11
+      },
+      "config": {
+        "title": "Alerts over time by severity",
+        "type": "xy",
+        "axis": {
+          "x": {
+            "title": {
+              "visible": false
+            },
+            "scale": "temporal",
+            "domain": {
+              "type": "fit",
+              "rounding": false
+            }
+          },
+          "y": {
+            "title": {
+              "visible": false
+            }
+          }
+        },
+        "layers": [
+          {
+            "type": "bar_stacked",
+            "data_source": {
+              "type": "esql",
+              "query": "FROM .alerts-security.alerts-* | WHERE @timestamp >= ?_tstart AND @timestamp <= ?_tend | STATS alerts = COUNT(*) BY BUCKET(@timestamp, 75, ?_tstart, ?_tend), kibana.alert.severity"
+            },
+            "x": {
+              "column": "BUCKET(@timestamp, 75, ?_tstart, ?_tend)",
+              "label": "@timestamp"
+            },
+            "y": [
+              {
+                "column": "alerts"
+              }
+            ],
+            "breakdown_by": {
+              "column": "kibana.alert.severity"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "vis",
+      "id": "severity",
+      "grid": {
+        "x": 28,
+        "y": 5,
+        "w": 20,
+        "h": 11
+      },
+      "config": {
+        "title": "Alerts by severity",
+        "type": "pie",
+        "donut_hole": "m",
+        "data_source": {
+          "type": "esql",
+          "query": "FROM .alerts-security.alerts-* | WHERE @timestamp >= ?_tstart AND @timestamp <= ?_tend | STATS alerts = COUNT(*) BY kibana.alert.severity"
+        },
+        "metrics": [
+          {
+            "column": "alerts"
+          }
+        ],
+        "group_by": [
+          {
+            "column": "kibana.alert.severity"
+          }
+        ]
+      }
+    },
+    {
+      "type": "vis",
+      "id": "top-rules",
+      "grid": {
+        "x": 0,
+        "y": 16,
+        "w": 16,
+        "h": 11
+      },
+      "config": {
+        "title": "Top rules",
+        "type": "xy",
+        "axis": {
+          "x": {
+            "title": {
+              "visible": false
+            }
+          },
+          "y": {
+            "title": {
+              "visible": false
+            }
+          }
+        },
+        "layers": [
+          {
+            "type": "bar_horizontal",
+            "data_source": {
+              "type": "esql",
+              "query": "FROM .alerts-security.alerts-* | WHERE @timestamp >= ?_tstart AND @timestamp <= ?_tend | STATS alerts = COUNT(*) BY kibana.alert.rule.name | SORT alerts DESC | LIMIT 10"
+            },
+            "x": {
+              "column": "kibana.alert.rule.name"
+            },
+            "y": [
+              {
+                "column": "alerts"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "vis",
+      "id": "top-hosts",
+      "grid": {
+        "x": 16,
+        "y": 16,
+        "w": 16,
+        "h": 11
+      },
+      "config": {
+        "title": "Top hosts",
+        "type": "xy",
+        "axis": {
+          "x": {
+            "title": {
+              "visible": false
+            }
+          },
+          "y": {
+            "title": {
+              "visible": false
+            }
+          }
+        },
+        "layers": [
+          {
+            "type": "bar_horizontal",
+            "data_source": {
+              "type": "esql",
+              "query": "FROM .alerts-security.alerts-* | WHERE @timestamp >= ?_tstart AND @timestamp <= ?_tend | STATS alerts = COUNT(*) BY host.name | SORT alerts DESC | LIMIT 10"
+            },
+            "x": {
+              "column": "host.name"
+            },
+            "y": [
+              {
+                "column": "alerts"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "vis",
+      "id": "mitre",
+      "grid": {
+        "x": 32,
+        "y": 16,
+        "w": 16,
+        "h": 11
+      },
+      "config": {
+        "title": "MITRE ATT&CK tactics",
+        "type": "xy",
+        "axis": {
+          "x": {
+            "title": {
+              "visible": false
+            }
+          },
+          "y": {
+            "title": {
+              "visible": false
+            }
+          }
+        },
+        "layers": [
+          {
+            "type": "bar_horizontal",
+            "data_source": {
+              "type": "esql",
+              "query": "FROM .alerts-security.alerts-* | WHERE @timestamp >= ?_tstart AND @timestamp <= ?_tend AND kibana.alert.rule.threat.tactic.name IS NOT NULL | STATS alerts = COUNT(*) BY kibana.alert.rule.threat.tactic.name | SORT alerts DESC | LIMIT 10"
+            },
+            "x": {
+              "column": "kibana.alert.rule.threat.tactic.name"
+            },
+            "y": [
+              {
+                "column": "alerts"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "vis",
+      "id": "custom-rules",
+      "grid": {
+        "x": 0,
+        "y": 27,
+        "w": 48,
+        "h": 10
+      },
+      "config": {
+        "title": "Custom detection rules (Bank - *)",
+        "type": "data_table",
+        "data_source": {
+          "type": "esql",
+          "query": "FROM .alerts-security.alerts-* | WHERE @timestamp >= ?_tstart AND @timestamp <= ?_tend AND STARTS_WITH(kibana.alert.rule.name, \"Bank - \") | STATS alerts = COUNT(*), hosts = COUNT_DISTINCT(host.name), last_alert = MAX(@timestamp) BY kibana.alert.rule.name | SORT alerts DESC"
+        },
+        "metrics": [
+          {
+            "column": "alerts"
+          },
+          {
+            "column": "hosts"
+          },
+          {
+            "column": "last_alert"
+          }
+        ],
+        "rows": [
+          {
+            "column": "kibana.alert.rule.name"
+          }
+        ]
+      }
+    }
+  ]
+}

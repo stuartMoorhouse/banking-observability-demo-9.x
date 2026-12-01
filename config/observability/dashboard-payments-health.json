@@ -1,0 +1,350 @@
+{
+  "title": "Bank Payments Service Health",
+  "description": "Request volume, latency, 5xx errors and warnings per banking service, from the application logs",
+  "time_range": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "type": "vis",
+      "id": "requests",
+      "grid": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 5
+      },
+      "config": {
+        "title": "",
+        "type": "metric",
+        "data_source": {
+          "type": "esql",
+          "query": "FROM logs.ecs.bank | WHERE @timestamp >= ?_tstart AND @timestamp <= ?_tend | STATS `Requests` = COUNT(*)"
+        },
+        "metrics": [
+          {
+            "type": "primary",
+            "column": "Requests",
+            "format": {
+              "type": "number",
+              "decimals": 0,
+              "compact": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "vis",
+      "id": "error-rate",
+      "grid": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 5
+      },
+      "config": {
+        "title": "",
+        "type": "metric",
+        "data_source": {
+          "type": "esql",
+          "query": "FROM logs.ecs.bank | WHERE @timestamp >= ?_tstart AND @timestamp <= ?_tend | STATS errors = COUNT(*) WHERE http.response.status_code >= 500, total = COUNT(*) | EVAL `5xx error rate` = TO_DOUBLE(errors) * 100 / total | KEEP `5xx error rate`"
+        },
+        "metrics": [
+          {
+            "type": "primary",
+            "column": "5xx error rate",
+            "format": {
+              "type": "number",
+              "decimals": 2,
+              "suffix": "%"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "vis",
+      "id": "p95",
+      "grid": {
+        "x": 24,
+        "y": 0,
+        "w": 12,
+        "h": 5
+      },
+      "config": {
+        "title": "",
+        "type": "metric",
+        "data_source": {
+          "type": "esql",
+          "query": "FROM logs.ecs.bank | WHERE @timestamp >= ?_tstart AND @timestamp <= ?_tend AND service.name == \"payments\" | STATS p = PERCENTILE(event.duration, 95) | EVAL `Payments p95 (ms)` = p / 1000000 | KEEP `Payments p95 (ms)`"
+        },
+        "metrics": [
+          {
+            "type": "primary",
+            "column": "Payments p95 (ms)",
+            "format": {
+              "type": "number",
+              "decimals": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "vis",
+      "id": "warnings",
+      "grid": {
+        "x": 36,
+        "y": 0,
+        "w": 12,
+        "h": 5
+      },
+      "config": {
+        "title": "",
+        "type": "metric",
+        "data_source": {
+          "type": "esql",
+          "query": "FROM logs.ecs.bank | WHERE @timestamp >= ?_tstart AND @timestamp <= ?_tend | STATS `Warnings and errors` = COUNT(*) WHERE log.level IN (\"warning\", \"error\")"
+        },
+        "metrics": [
+          {
+            "type": "primary",
+            "column": "Warnings and errors"
+          }
+        ]
+      }
+    },
+    {
+      "type": "vis",
+      "id": "req-rate",
+      "grid": {
+        "x": 0,
+        "y": 5,
+        "w": 24,
+        "h": 11
+      },
+      "config": {
+        "title": "Requests by service",
+        "type": "xy",
+        "axis": {
+          "x": {
+            "title": {
+              "visible": false
+            },
+            "scale": "temporal",
+            "domain": {
+              "type": "fit",
+              "rounding": false
+            }
+          },
+          "y": {
+            "title": {
+              "visible": false
+            }
+          }
+        },
+        "layers": [
+          {
+            "type": "bar_stacked",
+            "data_source": {
+              "type": "esql",
+              "query": "FROM logs.ecs.bank | WHERE @timestamp >= ?_tstart AND @timestamp <= ?_tend | STATS requests = COUNT(*) BY BUCKET(@timestamp, 75, ?_tstart, ?_tend), service.name"
+            },
+            "x": {
+              "column": "BUCKET(@timestamp, 75, ?_tstart, ?_tend)",
+              "label": "@timestamp"
+            },
+            "y": [
+              {
+                "column": "requests"
+              }
+            ],
+            "breakdown_by": {
+              "column": "service.name"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "vis",
+      "id": "p95-by-service",
+      "grid": {
+        "x": 24,
+        "y": 5,
+        "w": 24,
+        "h": 11
+      },
+      "config": {
+        "title": "p95 latency by service (ms)",
+        "type": "xy",
+        "axis": {
+          "x": {
+            "title": {
+              "visible": false
+            },
+            "scale": "temporal",
+            "domain": {
+              "type": "fit",
+              "rounding": false
+            }
+          },
+          "y": {
+            "title": {
+              "visible": false
+            }
+          }
+        },
+        "layers": [
+          {
+            "type": "line",
+            "data_source": {
+              "type": "esql",
+              "query": "FROM logs.ecs.bank | WHERE @timestamp >= ?_tstart AND @timestamp <= ?_tend | STATS p = PERCENTILE(event.duration, 95) BY BUCKET(@timestamp, 75, ?_tstart, ?_tend), service.name | EVAL p95_ms = p / 1000000"
+            },
+            "x": {
+              "column": "BUCKET(@timestamp, 75, ?_tstart, ?_tend)",
+              "label": "@timestamp"
+            },
+            "y": [
+              {
+                "column": "p95_ms"
+              }
+            ],
+            "breakdown_by": {
+              "column": "service.name"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "vis",
+      "id": "errors-by-service",
+      "grid": {
+        "x": 0,
+        "y": 16,
+        "w": 24,
+        "h": 11
+      },
+      "config": {
+        "title": "5xx errors by service",
+        "type": "xy",
+        "axis": {
+          "x": {
+            "title": {
+              "visible": false
+            },
+            "scale": "temporal",
+            "domain": {
+              "type": "fit",
+              "rounding": false
+            }
+          },
+          "y": {
+            "title": {
+              "visible": false
+            }
+          }
+        },
+        "layers": [
+          {
+            "type": "bar_stacked",
+            "data_source": {
+              "type": "esql",
+              "query": "FROM logs.ecs.bank | WHERE @timestamp >= ?_tstart AND @timestamp <= ?_tend | STATS errors = COUNT(*) WHERE http.response.status_code >= 500 BY BUCKET(@timestamp, 75, ?_tstart, ?_tend), service.name"
+            },
+            "x": {
+              "column": "BUCKET(@timestamp, 75, ?_tstart, ?_tend)",
+              "label": "@timestamp"
+            },
+            "y": [
+              {
+                "column": "errors"
+              }
+            ],
+            "breakdown_by": {
+              "column": "service.name"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "vis",
+      "id": "endpoints",
+      "grid": {
+        "x": 24,
+        "y": 16,
+        "w": 24,
+        "h": 11
+      },
+      "config": {
+        "title": "Endpoints",
+        "type": "data_table",
+        "data_source": {
+          "type": "esql",
+          "query": "FROM logs.ecs.bank | WHERE @timestamp >= ?_tstart AND @timestamp <= ?_tend | DISSECT message \"%{method} %{endpoint} -> %{}\" | STATS requests = COUNT(*), errors = COUNT(*) WHERE http.response.status_code >= 500, p = PERCENTILE(event.duration, 95) BY service.name, method, endpoint | EVAL p95_ms = ROUND(p / 1000000, 1) | KEEP service.name, method, endpoint, requests, errors, p95_ms | SORT requests DESC | LIMIT 15"
+        },
+        "metrics": [
+          {
+            "column": "requests"
+          },
+          {
+            "column": "errors"
+          },
+          {
+            "column": "p95_ms"
+          }
+        ],
+        "rows": [
+          {
+            "column": "service.name"
+          },
+          {
+            "column": "method"
+          },
+          {
+            "column": "endpoint"
+          }
+        ]
+      }
+    },
+    {
+      "type": "vis",
+      "id": "recent-problems",
+      "grid": {
+        "x": 0,
+        "y": 27,
+        "w": 48,
+        "h": 10
+      },
+      "config": {
+        "title": "Recent warnings and errors",
+        "type": "data_table",
+        "data_source": {
+          "type": "esql",
+          "query": "FROM logs.ecs.bank | WHERE @timestamp >= ?_tstart AND @timestamp <= ?_tend AND log.level IN (\"warning\", \"error\") | SORT @timestamp DESC | KEEP @timestamp, service.name, log.level, message | LIMIT 20"
+        },
+        "metrics": [
+          {
+            "column": "message"
+          }
+        ],
+        "rows": [
+          {
+            "column": "@timestamp"
+          },
+          {
+            "column": "service.name"
+          },
+          {
+            "column": "log.level"
+          }
+        ]
+      }
+    }
+  ]
+}
