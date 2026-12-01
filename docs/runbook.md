@@ -67,6 +67,18 @@ Read the MANUAL STEPS block each script prints. Typical items: attaching the Wor
 
 Query form: if `results/promql-mode.txt` says `PROMQL` the dashboards and the talk-track use the PROMQL command. If it says `TS-fallback`, use the `fallback_*` queries in `config/observability/promql-queries.json` and tell the audience the PromQL view is the same data. `PROMQL-unconfirmed` means the command parsed but no data had arrived yet; re-check in step 6.
 
+## 4.1 Deploy the custom detection rules and dashboards
+
+```bash
+scripts/deploy-custom-rules.sh      # four custom rules on the Security project (idempotent)
+scripts/deploy-dashboards.sh        # Bank SOC Overview (Security) and Bank Payments Service Health (Observability)
+```
+
+- Rules live in `config/security/custom-rules/` as one JSON file per rule: an EQL sequence (Word macro PowerShell followed by an LSASS dump), an ES|QL aggregation (the same unsigned binary on two or more hosts), a threshold rule (10 or more encoded PowerShell executions by one account) and a custom query (remote service creation with `sc.exe`). Each carries MITRE ATT&CK mappings and the tag `Bank Demo`. `deploy-custom-rules.sh --only 01` deploys a single rule.
+- The rules look back 30 to 60 minutes and run every 5 minutes, so they only alert on fresh data. Run `generate_data.py` (step 6) within 30 minutes of presenting. The first alerts appear 5 to 10 minutes after the data is indexed.
+- The tuning exceptions in `config/security/exceptions.json` are not applied by this step. They are part of the demo (section 7.9).
+- Both dashboard scripts update an existing dashboard with the same title instead of creating a duplicate.
+
 ## 5. Manual onboarding (no API)
 
 Observability Kibana, NightShift (Complete tier, default space only):
@@ -109,6 +121,8 @@ The demo is ready when `validate.sh` reports no FAIL, the alert count is at leas
 3. In Observability Kibana confirm: dashboard shows data, the rule has fired, the Case exists, the Workflow execution is green, NightShift has a detection.
 4. In Security Kibana run each AlertZero Worker on demand and check Proposed actions. Proposed actions expire after 72 hours.
 5. Do not approve anything yet; approvals are part of the demo.
+6. Detection engineering: confirm `scripts/tune-rules.sh --revert` has been run (the rules must be untuned at the start), that the four `Bank Demo` rules show alerts in Security > Alerts, and that the "Bank SOC Overview" dashboard shows data. If the last data load was more than 30 minutes ago, run `generate_data.py` again and wait for the rules to run.
+7. Payments dashboard: the 5xx rate and the warnings panels are empty until the fault runs. Start it (`scripts/trigger-incidents.sh start errors`) before opening "Bank Payments Service Health".
 
 ## 7. Presenter talk-track
 
@@ -160,6 +174,28 @@ Every Worker runs at Manual autonomy, so a person approves each action.
 | AlertZero Proposed actions empty | Run each Worker on demand and check View execution history |
 | Attack Discovery shows one attack | Show it; generate the synthetic Linux chain with `scripts/.venv/bin/python scripts/generate_data.py --only chain2 --include-chain2-synthetic --yes` |
 
+### 7.9 Detection engineering (8 min)
+
+Open Security > Rules and filter on the tag `Bank Demo`. These four rules are code in `config/security/custom-rules/`, deployed with `scripts/deploy-custom-rules.sh`, so they are reviewed and versioned like any other change.
+- EQL sequence: open "Word Macro PowerShell Followed by LSASS Dump". It matches a sequence on one host within 15 minutes, which a single-event rule cannot express. Show the alert on WIN-PAY-04.
+- ES|QL rule: "Unsigned Binary Executed on Multiple Hosts" aggregates across hosts and catches `svcupdate.exe` moving from WIN-PAY-04 to WIN-CARD-01.
+- Threshold and query rules: encoded PowerShell volume per account, and `sc.exe` creating a service on a remote host.
+- Coverage: each rule maps to a MITRE ATT&CK technique. Open the MITRE panel on "Bank SOC Overview" to show alerts by tactic.
+
+Tuning (needs the rules untuned at the start):
+1. Show the "Burst of Encoded PowerShell by One Account" alert. The account is `svc-deploy`, the deployment automation, so this is noise.
+2. Run `scripts/tune-rules.sh`. It attaches a narrow exception: the `svc-deploy` account AND a parent of `ccmexec.exe` or `ansible-runner.exe`. Encoded PowerShell under any other account or parent still alerts.
+3. Load fresh data with `scripts/.venv/bin/python scripts/generate_data.py --spread-minutes 3 --yes`, wait about 10 minutes, and show that the rule produces no new alert. Existing alerts stay open; exceptions only apply to future runs.
+4. `scripts/tune-rules.sh --revert` removes the exceptions so the demo can be run again.
+
+Tested result: the custom threshold rule went from 1 alert before tuning to 0 after. The same exception is also attached to the prebuilt rule "PowerShell Suspicious Payload Encoded and Compressed", but that rule had no alerts in either period, so its effect was not demonstrated.
+
+### 7.10 Kibana dashboards (10 min)
+
+- "Bank SOC Overview" (Security project, last 24 hours): alert totals, critical and high, hosts and rules, alerts over time by severity, top rules, top hosts, MITRE tactics, and the custom-rules table. Every panel is an inline ES|QL query, defined in `config/security/dashboard-soc-overview.json`.
+- "Bank Payments Service Health" (Observability project, last hour): requests, 5xx error rate, payments p95 latency, requests and p95 latency by service, 5xx errors by service, an endpoint table and recent warnings and errors. These come from the application logs; with the fault running, only payments degrades. The endpoint table parses method and path from the log message.
+- "Bank Prometheus Overview" (section 7.2) shows the same incident from the Prometheus metrics. Compare the two: metrics through PromQL, logs through ES|QL, in one place.
+
 ## 8. After the demo
 
 Stop the fault and the load: `scripts/trigger-incidents.sh stop` and `scripts/generate-load.sh stop`. Remove the attack artifacts from host B with `scripts/attack.sh --cleanup` (skip if isolated). For a fresh run: `scripts/reset-demo.sh --yes --regenerate`. Otherwise tear down.
@@ -198,8 +234,8 @@ After destroy, confirm in the Elastic Cloud console that both projects are gone 
 | Path | Purpose |
 |---|---|
 | `terraform/` | Projects, hosts, network, enrollment, `shared/infra.json` |
-| `config/observability/` | Fleet packages, PromQL queries, dashboard, rule, connector, Workflow, Agent Builder |
-| `config/security/` | Advanced settings, packages, Defend policy, prebuilt rules, false-positive actions |
+| `config/observability/` | Fleet packages, PromQL queries, dashboards (`dashboard.json`, `dashboard-payments-health.json`), rule, connector, Workflow, Agent Builder |
+| `config/security/` | Advanced settings, packages, Defend policy, prebuilt rules, custom rules (`custom-rules/`), tuning exceptions (`exceptions.json`), SOC dashboard (`dashboard-soc-overview.json`), false-positive actions |
 | `config/host-a/` | Docker compose bundle for the banking services |
 | `scripts/` | Configure, load, fault, attack, data, validate, reset (see `scripts/README.md`) |
 | `results/` | Logs and `validation.json` |

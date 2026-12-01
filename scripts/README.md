@@ -11,6 +11,9 @@ Connection details come from `shared/infra.json` (written by Terraform, schema: 
 | configure.sh | Runs the two configure scripts, then sets `config_ready`. |
 | configure-observability.sh | Fleet packages and logs/system policies, webhook connector, Workflow, alerting rule, Agent Builder tools and agent, dashboard; probes the PROMQL command and records the query form in `results/promql-mode.txt`; prints NightShift manual steps. |
 | configure-security.sh | AlertZero advanced settings, Fleet packages, Elastic Defend on the Security policy, prebuilt rules; prints AlertZero onboarding steps. |
+| deploy-custom-rules.sh | Creates or updates the custom detection rules in `config/security/custom-rules/` by `rule_id`. `--only PREFIX` deploys one rule. |
+| tune-rules.sh | Creates the exceptions in `config/security/exceptions.json` and attaches them to their rules; `--revert` removes them. Prints open alerts per rule. |
+| deploy-dashboards.sh | Creates or updates "Bank SOC Overview" (Security) and "Bank Payments Service Health" (Observability) by title. `sec` or `obs` limits it to one project. |
 | generate-load.sh | `start`, `stop`, `rps N`, `status` for the load generator on host A via SSM. |
 | trigger-incidents.sh | `start [latency\|errors]` and `stop` for the payments fault via SSM; prints the UTC timestamp. |
 | attack.sh | Benign Defend-detectable simulation on host B via SSM; `--cleanup` removes artifacts. |
@@ -22,4 +25,4 @@ Connection details come from `shared/infra.json` (written by Terraform, schema: 
 | reset-demo.sh | Stops the fault, deletes synthetic events and alerts, optional `--regenerate`. |
 | validate.sh | PASS/FAIL/MANUAL for all 12 acceptance criteria; writes `results/validation.json`. `--skip-llm` skips the Agent Builder call. |
 
-Run order: apply infrastructure, `configure.sh`, manual UI steps, `run-demo.sh`, `validate.sh`.
+Run order: apply infrastructure, `configure.sh`, `deploy-custom-rules.sh`, `deploy-dashboards.sh`, manual UI steps, `run-demo.sh`, `validate.sh`.
