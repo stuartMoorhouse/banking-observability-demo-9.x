@@ -103,17 +103,17 @@ If the alert "Payments latency or error ratio breach" was already active, it sta
 
 ## 4.3 Control panel
 
-A small web page on host A for running the demo without a terminal: payments fault (off, latency, errors), load rate, live payments p95 and 5xx rate, active alerts, Kibana links for both projects, the scenario, an architecture diagram, and copyable commands for the steps that need credentials which are not on host A (Security data load, tuning, validate).
+A web page for running the demo without a terminal. It runs on your laptop, nothing is added to host A, and no port is open to the internet.
 
 ```bash
-scripts/open-control-panel.sh      # SSM port-forward, then open http://localhost:8090
+scripts/control-panel-local.sh      # then open http://localhost:8091
 ```
 
-- It listens on `127.0.0.1:8090` on host A only and has no login; whoever can open the SSM session can use it. Changing the fault or load needs the header `X-Demo-Panel: 1`, which a page on another site cannot send, so the forwarded port cannot be driven by a malicious page.
-- The port-forward needs the AWS Session Manager plugin on your laptop (`brew install --cask session-manager-plugin`). It was not installed when this was built, so the tunnel itself has not been tested; the panel was tested from host A.
-- Its fault presets match `trigger-incidents.sh`. A change made in the panel does not update `shared/env.json`, so `validate.sh` criterion 4 still uses the start time of the last script run. Use `trigger-incidents.sh` when you want that measured.
-- The panel container holds the Observability project credentials (already in `/opt/bank/.env`) and uses them for read-only queries.
-- Apply changes with `terraform apply` then `scripts/refresh-host-a.sh`. Refreshing restarts the services, which clears the fault.
+- Controls: payments fault (off, latency, errors) and load rate (pause, 5, 10, 20, 40, 80 rps), plus live payments p95, 5xx rate, fault state and active alerts. Fault and load changes run `trigger-incidents.sh` and `generate-load.sh` over SSM, so each takes a few seconds; because they use the scripts, `shared/env.json` gets the fault start time and `validate.sh` criterion 4 measures it. Status is read from the Observability project in Elasticsearch.
+- Demo steps: Load security data, Run attack on host B, Show tuning, Reset tuning, Check acceptance criteria, Clean up the attack, Reset the demo data. Each is a Run button; output streams into the page. One step runs at a time and Stop ends it. Reset the demo data asks for confirmation.
+- Scenario, Architecture and Links tabs for the Observability and Security projects.
+- The fault tile follows the Prometheus gauge `bank_fault_active`, so it shows a fault set outside the panel as a plain "On" (without the mode). The load tile shows the last rate set from the panel and says "Not set" until you pick one.
+- It uses your own credentials: the project credentials in `shared/infra.json` and your AWS profile. It binds to `127.0.0.1`, rejects other Host headers and POSTs without the `X-Demo-Panel` header, and can only run the fixed commands in `scripts/control_panel_local.py`.
 
 ## 5. Manual onboarding (no API)
 
@@ -279,6 +279,6 @@ After destroy, confirm in the Elastic Cloud console that both projects are gone 
 | `terraform/` | Projects, hosts, network, enrollment, `shared/infra.json` |
 | `config/observability/` | Fleet packages, PromQL queries, dashboards (`dashboard.json`, `dashboard-payments-health.json`), rule, Observability alerts and SLO (`alerts/`), connector, Workflow, Agent Builder |
 | `config/security/` | Advanced settings, packages, Defend policy, prebuilt rules, custom rules (`custom-rules/`), tuning exceptions (`exceptions.json`), SOC dashboard (`dashboard-soc-overview.json`), false-positive actions |
-| `config/host-a/` | Docker compose bundle for the banking services, load generator and control panel (`control-panel/`) |
-| `scripts/` | Configure, load, fault, attack, data, validate, reset (see `scripts/README.md`) |
+| `config/host-a/` | Docker compose bundle for the banking services and load generator |
+| `scripts/` | Configure, load, fault, attack, data, validate, reset, and the local control panel (`control-panel-local.sh`, page in `control-panel/`) (see `scripts/README.md`) |
 | `results/` | Logs and `validation.json` |

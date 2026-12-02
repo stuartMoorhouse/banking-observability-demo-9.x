@@ -48,6 +48,8 @@
   .cmd .t { flex: 1; min-width: 0; }
   .cmd code { display: block; background: var(--codebg); padding: 6px 8px; border-radius: 6px; overflow-x: auto; white-space: pre; font-size: 13px; margin-top: 4px; }
   .cmd button { flex: none; }
+  pre#out { background: var(--codebg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; max-height: 420px; overflow: auto; font-size: 12.5px; white-space: pre-wrap; word-break: break-word; margin: 0; }
+  .cmd .d { color: var(--muted); font-size: 13px; }
   #msg { min-height: 22px; margin: 0 0 10px; font-size: 14px; }
   svg text { fill: var(--ink); font: 12px system-ui, sans-serif; }
   svg .box { fill: var(--card); stroke: var(--line); stroke-width: 1.5; }
@@ -65,7 +67,7 @@
     <button role="tab" data-tab="scenario" aria-selected="false">Scenario</button>
     <button role="tab" data-tab="arch" aria-selected="false">Architecture</button>
     <button role="tab" data-tab="links" aria-selected="false">Links</button>
-    <button role="tab" data-tab="laptop" aria-selected="false">Laptop steps</button>
+    <button role="tab" data-tab="steps" aria-selected="false">Demo steps</button>
   </nav>
 </header>
 <main>
@@ -81,7 +83,7 @@
       <div class="sub" id="errs"></div></div>
     <div class="card"><h2>Active alerts</h2><div class="big" id="alertCount">-</div><ul class="alerts" id="alertList"></ul></div>
   </div>
-  <p class="sub">The fault presets match <code>scripts/trigger-incidents.sh</code>: latency adds 1500 ms, errors returns 5xx on 35% of payments requests. Restarting the services clears the fault. Changes made here do not update <code>shared/env.json</code>, so <code>validate.sh</code> still reads the fault start from the last script run.</p>
+  <p class="sub">Fault and load changes run over SSM, so each takes a few seconds. Latency adds 1500 ms to payments; errors returns 5xx on 35% of payments requests. Restarting the banking services clears the fault. The fault tile follows the Prometheus gauge, so it also shows faults set outside this panel (without the mode).</p>
 </section>
 
 <section id="scenario" hidden>
@@ -114,7 +116,6 @@
       <rect class="box" x="190" y="48" width="130" height="38" rx="6"/><text x="206" y="72">load generator</text>
       <rect class="box" x="190" y="100" width="130" height="38" rx="6"/><text x="206" y="124">Prometheus</text>
       <rect class="box" x="190" y="152" width="130" height="38" rx="6"/><text x="206" y="176">Filebeat</text>
-      <rect class="box" x="190" y="204" width="130" height="38" rx="6"/><text x="206" y="228">control panel</text>
       <text class="mut" x="30" y="270">EDOT Python on each service</text>
       <text class="mut" x="30" y="288">node_exporter for host metrics</text>
       <text class="mut" x="30" y="306">Elastic Agent for host logs</text>
@@ -134,7 +135,7 @@
       <path class="ln" d="M340 391H450V340H560" marker-end="url(#ar)"/>
       <rect class="box" x="360" y="268" width="150" height="38" rx="6"/><text x="372" y="292">generate_data.py</text>
       <path class="ln" d="M510 287H560" marker-end="url(#ar)"/>
-      <text class="mut" x="360" y="326">synthetic bank events</text><text class="mut" x="360" y="344">(from the laptop)</text>
+      <text class="mut" x="360" y="326">synthetic bank events</text><text class="mut" x="360" y="344">(from the control panel)</text>
     </svg>
   </div>
 </section>
@@ -145,9 +146,14 @@
   <p class="sub" id="linksNote"></p>
 </section>
 
-<section id="laptop" hidden>
-  <p class="sub">These need credentials that are not on host A, so they run from the project directory on your laptop. Use the buttons to copy.</p>
+<section id="steps" hidden>
+  <p class="sub" id="stepsIntro"></p>
   <div id="cmds"></div>
+  <div id="jobBox" hidden>
+    <h3 id="jobTitle"></h3>
+    <div class="row" style="margin:0 0 8px"><button class="act" id="stopBtn" hidden>Stop</button></div>
+    <pre id="out"></pre>
+  </div>
 </section>
 
 </main>
@@ -192,17 +198,17 @@ async function refresh() {
   try { s = await (await fetch("/api/status")).json(); } catch (e) { say("Panel cannot reach its backend", "bad"); return; }
   const f = s.fault, l = s.load, t = s.traffic;
   if (f) {
-    $("faultState").textContent = f.mode === "off" ? "Off" : f.mode === "latency" ? "Latency +" + f.latency_ms + " ms" : "Errors " + Math.round(f.error_rate * 100) + "%";
+    $("faultState").textContent = f.mode === "off" ? "Off" : f.mode === "latency" ? "Latency +" + f.latency_ms + " ms" : f.mode === "errors" ? "Errors " + Math.round(f.error_rate * 100) + "%" : "On";
     $("faultState").className = "big " + (f.mode === "off" ? "ok" : "bad");
     mark($("faultBtns"), f.mode);
     const c = s.fault_changed_by_panel;
-    $("faultSub").textContent = c && c.at ? "Changed here at " + new Date(c.at * 1000).toLocaleTimeString() : "";
-  } else { $("faultState").textContent = "unreachable"; $("faultState").className = "big warn"; }
+    $("faultSub").textContent = f.mode === "on" ? "Mode set outside this panel" : c && c.at ? "Changed here at " + new Date(c.at * 1000).toLocaleTimeString() : "";
+  } else { $("faultState").textContent = "unknown"; $("faultState").className = "big warn"; $("faultSub").textContent = "No recent metrics from Elasticsearch"; }
   if (l) {
     $("loadState").textContent = l.rps > 0 ? l.rps + " rps" : "Paused";
-    $("loadSub").textContent = l.sent + " sent, " + l.errors + " errors";
+    $("loadSub").textContent = "Last set from this panel";
     mark($("loadBtns"), l.rps);
-  } else { $("loadState").textContent = "unreachable"; }
+  } else { $("loadState").textContent = "Not set"; $("loadSub").textContent = "Pick a rate below"; $("loadBtns").querySelectorAll("button").forEach((b) => b.classList.remove("on")); }
   if (t) {
     $("p95").textContent = t.p95_ms + " ms";
     $("errs").textContent = t.requests + " requests, " + t.errors + " 5xx (" + t.error_pct + "%)";
@@ -219,12 +225,14 @@ async function init() {
   cfg = await (await fetch("/api/config")).json();
   buttons($("faultBtns"), [{ key: "off", label: "Off" }, { key: "latency", label: "Latency" }, { key: "errors", label: "Errors" }], async (mode, b) => {
     b.disabled = true;
+    say("Setting the fault to " + mode + " (a few seconds)...");
     const d = await post("/api/fault", { mode });
     b.disabled = false;
     if (d) { say("Fault set to " + mode + " at " + new Date().toLocaleTimeString() + ". The 5xx rule should fire within about 2 minutes.", "ok"); refresh(); }
   });
   buttons($("loadBtns"), cfg.load_steps.map((n) => ({ key: n, label: n === 0 ? "Pause" : String(n) })), async (rps, b) => {
     b.disabled = true;
+    say("Setting the load to " + rps + " rps (a few seconds)...");
     const d = await post("/api/load", { rps: Number(rps) });
     b.disabled = false;
     if (d) { say("Load set to " + rps + " rps", "ok"); refresh(); }
@@ -233,34 +241,68 @@ async function init() {
     const a = document.createElement("a"); a.href = x.url; a.target = "_blank"; a.rel = "noopener"; a.textContent = x.label; el.appendChild(a);
   });
   fill($("linksObs"), cfg.observability); fill($("linksSec"), cfg.security);
-  if (!cfg.observability.length) $("linksNote").textContent = "KIBANA_URL is not set on host A. Re-run terraform apply and scripts/refresh-host-a.sh.";
+  if (!cfg.observability.length) $("linksNote").textContent = "Kibana URLs are missing from shared/infra.json.";
 
-  const cmds = [
-    ["Security data (rules look back 30 to 60 minutes, so load it shortly before showing alerts)", "scripts/.venv/bin/python scripts/generate_data.py --spread-minutes 3 --yes"],
-    ["Attack on host B", "scripts/attack.sh"],
-    ["Show tuning: attach the exception to the noisy rules", "scripts/tune-rules.sh"],
-    ["Reset tuning before the next run", "scripts/tune-rules.sh --revert"],
-    ["Check every acceptance criterion", "scripts/validate.sh --skip-llm"],
-    ["Clean up the attack on host B", "scripts/attack.sh --cleanup"],
-    ["Reset the demo data", "scripts/reset-demo.sh --yes --regenerate"],
-    ["Open this panel (SSM port-forward)", "scripts/open-control-panel.sh"],
-  ];
-  const box = $("cmds");
-  cmds.forEach(([label, cmd]) => {
-    const row = document.createElement("div"); row.className = "cmd";
-    const t = document.createElement("div"); t.className = "t";
-    const p = document.createElement("div"); p.textContent = label;
-    const c = document.createElement("code"); c.textContent = cmd;
-    t.append(p, c);
-    const b = document.createElement("button"); b.className = "act"; b.textContent = "Copy";
-    b.addEventListener("click", async () => {
-      try { await navigator.clipboard.writeText(cmd); b.textContent = "Copied"; } catch (e) { b.textContent = "Select and copy"; }
-      setTimeout(() => { b.textContent = "Copy"; }, 1500);
-    });
-    row.append(t, b); box.appendChild(row);
-  });
+  initSteps();
   refresh(); setInterval(refresh, 5000);
 }
+// ---- demo steps: runnable when served by the local runner
+
+function cmdRow(label, desc, cmd, button) {
+  const row = document.createElement("div"); row.className = "cmd";
+  const t = document.createElement("div"); t.className = "t";
+  const p = document.createElement("div"); p.textContent = label;
+  t.appendChild(p);
+  if (desc) { const d = document.createElement("div"); d.className = "d"; d.textContent = desc; t.appendChild(d); }
+  if (cmd) { const c = document.createElement("code"); c.textContent = cmd; t.appendChild(c); }
+  row.append(t, button);
+  return row;
+}
+
+let stepButtons = [];
+function renderJob(job) {
+  const running = !!job.running;
+  stepButtons.forEach((b) => { b.disabled = running; });
+  $("jobBox").hidden = !job.id;
+  if (!job.id) return;
+  const state = running ? "running" : job.exit === 0 ? "finished" : "failed (exit " + job.exit + ")";
+  $("jobTitle").textContent = job.label + ": " + state;
+  $("jobTitle").className = running ? "" : job.exit === 0 ? "ok" : "bad";
+  $("stopBtn").hidden = !running;
+  const out = $("out");
+  const atBottom = out.scrollHeight - out.scrollTop - out.clientHeight < 40;
+  out.textContent = job.lines.join("\n");
+  if (atBottom) out.scrollTop = out.scrollHeight;
+}
+
+async function pollSteps() {
+  try { const d = await (await fetch("/api/steps")).json(); renderJob(d.job); } catch (e) { /* runner stopped */ }
+}
+
+async function initSteps() {
+  let d = null;
+  try { const r = await fetch("/api/steps"); if (r.ok) d = await r.json(); } catch (e) { d = null; }
+  const box = $("cmds");
+  if (!d) {
+    $("stepsIntro").textContent = "The demo steps run from the local control panel on your laptop (http://localhost:8091), not from this page.";
+    return;
+  }
+  $("stepsIntro").textContent = "One step runs at a time. Output appears below.";
+  d.steps.forEach((st) => {
+    const b = document.createElement("button"); b.className = "act"; b.textContent = "Run";
+    b.addEventListener("click", async () => {
+      if (st.destructive && !confirm(st.label + " deletes data. Continue?")) return;
+      const r = await post("/api/steps/" + st.id, {});
+      if (r) { say(st.label + " started", "ok"); pollSteps(); }
+    });
+    stepButtons.push(b);
+    box.appendChild(cmdRow(st.label, st.description, "", b));
+  });
+  $("stopBtn").addEventListener("click", async () => { if (await post("/api/steps/stop", {})) pollSteps(); });
+  renderJob(d.job);
+  setInterval(pollSteps, 1000);
+}
+
 init().catch(() => say("Panel failed to load its configuration", "bad"));
 </script>
 </body>

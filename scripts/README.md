@@ -15,8 +15,8 @@ Connection details come from `shared/infra.json` (written by Terraform, schema: 
 | tune-rules.sh | Creates the exceptions in `config/security/exceptions.json` and attaches them to their rules; `--revert` removes them. Prints open alerts per rule. |
 | deploy-dashboards.sh | Creates or updates "Bank SOC Overview" (Security) and "Bank Payments Service Health" (Observability) by title. `sec` or `obs` limits it to one project. |
 | deploy-obs-alerts.sh | Creates the `logs.ecs.bank` data view, two custom threshold rules, the payments availability SLO and its burn-rate rule from `config/observability/alerts/`. `--only PREFIX` deploys one file. |
-| refresh-host-a.sh | Pulls the current bundle and environment file from S3 onto the live host A over SSM and rebuilds changed containers. Resets the in-memory fault. |
-| open-control-panel.sh | SSM port-forward to the control panel on host A (`http://localhost:8090`). Needs the Session Manager plugin. |
+| refresh-host-a.sh | Pulls the current bundle and environment file from S3 onto the live host A over SSM and rebuilds the containers. With no arguments it restarts every service and resets the in-memory fault; name services (for example `control-panel`) to rebuild only those. |
+| control-panel-local.sh, control_panel_local.py | Local control panel at `http://localhost:8091` (page in `control-panel/`): fault and load buttons (over SSM, via `trigger-incidents.sh` and `generate-load.sh`), live status from Elasticsearch, and runnable demo steps (security data, attack, tuning, validate, reset) with your own credentials. `--port`. |
 | generate-load.sh | `start`, `stop`, `rps N`, `status` for the load generator on host A via SSM. |
 | trigger-incidents.sh | `start [latency\|errors]` and `stop` for the payments fault via SSM; prints the UTC timestamp. |
 | attack.sh | Benign Defend-detectable simulation on host B via SSM; `--cleanup` removes artifacts. |
