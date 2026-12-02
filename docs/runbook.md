@@ -101,6 +101,20 @@ scripts/trigger-incidents.sh start errors   # the restart resets the in-memory f
 
 If the alert "Payments latency or error ratio breach" was already active, it stays one continuous alert across the restart, so criterion 4 in `validate.sh` (which counts alerts that started after the fault) can report no alert. Stop the fault, wait for the alert to recover, then start it again for a clean measurement.
 
+## 4.3 Control panel
+
+A small web page on host A for running the demo without a terminal: payments fault (off, latency, errors), load rate, live payments p95 and 5xx rate, active alerts, Kibana links for both projects, the scenario, an architecture diagram, and copyable commands for the steps that need credentials which are not on host A (Security data load, tuning, validate).
+
+```bash
+scripts/open-control-panel.sh      # SSM port-forward, then open http://localhost:8090
+```
+
+- It listens on `127.0.0.1:8090` on host A only and has no login; whoever can open the SSM session can use it. Changing the fault or load needs the header `X-Demo-Panel: 1`, which a page on another site cannot send, so the forwarded port cannot be driven by a malicious page.
+- The port-forward needs the AWS Session Manager plugin on your laptop (`brew install --cask session-manager-plugin`). It was not installed when this was built, so the tunnel itself has not been tested; the panel was tested from host A.
+- Its fault presets match `trigger-incidents.sh`. A change made in the panel does not update `shared/env.json`, so `validate.sh` criterion 4 still uses the start time of the last script run. Use `trigger-incidents.sh` when you want that measured.
+- The panel container holds the Observability project credentials (already in `/opt/bank/.env`) and uses them for read-only queries.
+- Apply changes with `terraform apply` then `scripts/refresh-host-a.sh`. Refreshing restarts the services, which clears the fault.
+
 ## 5. Manual onboarding (no API)
 
 Observability Kibana, NightShift (Complete tier, default space only):
@@ -265,6 +279,6 @@ After destroy, confirm in the Elastic Cloud console that both projects are gone 
 | `terraform/` | Projects, hosts, network, enrollment, `shared/infra.json` |
 | `config/observability/` | Fleet packages, PromQL queries, dashboards (`dashboard.json`, `dashboard-payments-health.json`), rule, Observability alerts and SLO (`alerts/`), connector, Workflow, Agent Builder |
 | `config/security/` | Advanced settings, packages, Defend policy, prebuilt rules, custom rules (`custom-rules/`), tuning exceptions (`exceptions.json`), SOC dashboard (`dashboard-soc-overview.json`), false-positive actions |
-| `config/host-a/` | Docker compose bundle for the banking services |
+| `config/host-a/` | Docker compose bundle for the banking services, load generator and control panel (`control-panel/`) |
 | `scripts/` | Configure, load, fault, attack, data, validate, reset (see `scripts/README.md`) |
 | `results/` | Logs and `validation.json` |

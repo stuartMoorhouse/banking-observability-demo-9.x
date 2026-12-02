@@ -65,6 +65,8 @@ resource "aws_s3_object" "host_a_env" {
     "ES_REMOTE_WRITE_URL='${ec_observability_project.demo.endpoints.elasticsearch}/_prometheus/metrics/${var.prometheus_dataset}/${var.prometheus_namespace}/api/v1/write'",
     "ES_USERNAME='${ec_observability_project.demo.credentials.username}'",
     "ES_PASSWORD='${ec_observability_project.demo.credentials.password}'",
+    "KIBANA_URL='${ec_observability_project.demo.endpoints.kibana}'",
+    "SEC_KIBANA_URL='${ec_security_project.demo.endpoints.kibana}'",
     "OTEL_EXPORTER_OTLP_ENDPOINT='${ec_observability_project.demo.endpoints.ingest}'",
     "OTEL_EXPORTER_OTLP_HEADERS='Authorization=ApiKey ${elasticstack_elasticsearch_security_api_key.otlp_writer.encoded}'",
     "",

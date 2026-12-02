@@ -10,6 +10,7 @@
 #                       shipped by the filebeat service to the logs.ecs wired stream (child logs.ecs.bank).
 #   - Fault control:    POST http://127.0.0.1:<port>/admin/fault (ports bound to loopback only).
 #   - Prometheus UI:    http://127.0.0.1:9090 (loopback only).
+#   - Control panel:    http://127.0.0.1:8090 (loopback only; scripts/open-control-panel.sh port-forwards it over SSM).
 
 name: bank
 
@@ -111,9 +112,27 @@ services:
     restart: unless-stopped
     environment:
       RPS: "20"
+      CONTROL_PORT: "8089"
       TARGETS: "payments=http://payments:8081,accounts=http://accounts:8082,card-auth=http://card-auth:8083,fraud-check=http://fraud-check:8084"
     networks: [bank]
     depends_on: [payments, accounts, card-auth, fraud-check]
+
+  control-panel:
+    build: ./control-panel
+    container_name: control-panel
+    restart: unless-stopped
+    environment:
+      FAULT_URL: http://payments:8081/admin/fault
+      LOADGEN_URL: http://loadgen:8089
+      ES_URL: ${ES_URL}
+      ES_USERNAME: ${ES_USERNAME}
+      ES_PASSWORD: ${ES_PASSWORD}
+      KIBANA_URL: ${KIBANA_URL:-}
+      SEC_KIBANA_URL: ${SEC_KIBANA_URL:-}
+    ports:
+      - "127.0.0.1:8090:8090"
+    networks: [bank]
+    depends_on: [payments, loadgen]
 
   filebeat:
     image: docker.elastic.co/beats/filebeat:9.4.2

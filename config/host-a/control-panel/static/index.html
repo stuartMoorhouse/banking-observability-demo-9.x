@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bank Demo Control Panel</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --ink: #1c2330; --muted: #5d6779; --line: #dde1e8;
+    --accent: #0b64dd; --ok: #1a7f4b; --warn: #b4690e; --bad: #c0392b; --codebg: #eef1f5;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #12161d; --card: #1b212b; --ink: #e8ecf2; --muted: #98a2b3; --line: #2c3442;
+      --accent: #5aa0ff; --ok: #4cc38a; --warn: #e5a04a; --bad: #ff7a6b; --codebg: #232b38;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #12161d; --card: #1b212b; --ink: #e8ecf2; --muted: #98a2b3; --line: #2c3442;
+    --accent: #5aa0ff; --ok: #4cc38a; --warn: #e5a04a; --bad: #ff7a6b; --codebg: #232b38;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { padding: 14px 16px 0; max-width: 1000px; margin: 0 auto; }
+  h1 { font-size: 20px; margin: 0 0 10px; }
+  nav { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
+  nav button { background: none; border: 0; border-bottom: 3px solid transparent; padding: 8px 12px; font: inherit; color: var(--muted); cursor: pointer; }
+  nav button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
+  main { max-width: 1000px; margin: 0 auto; padding: 16px; }
+  section[hidden] { display: none; }
+  .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 14px; }
+  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 6px; font-weight: 600; }
+  .big { font-size: 26px; font-weight: 650; }
+  .sub { color: var(--muted); font-size: 13px; }
+  .ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  button.act { background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 8px 14px; font: inherit; cursor: pointer; }
+  button.act:hover { border-color: var(--accent); }
+  button.act.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.act:disabled { opacity: .5; cursor: default; }
+  ul.alerts { margin: 6px 0 0; padding-left: 18px; }
+  .links { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+  .links a { display: block; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; color: var(--accent); text-decoration: none; }
+  .links a:hover { border-color: var(--accent); }
+  h3 { margin: 20px 0 8px; font-size: 16px; }
+  .cmd { display: flex; gap: 8px; align-items: flex-start; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
+  .cmd .t { flex: 1; min-width: 0; }
+  .cmd code { display: block; background: var(--codebg); padding: 6px 8px; border-radius: 6px; overflow-x: auto; white-space: pre; font-size: 13px; margin-top: 4px; }
+  .cmd button { flex: none; }
+  #msg { min-height: 22px; margin: 0 0 10px; font-size: 14px; }
+  svg text { fill: var(--ink); font: 12px system-ui, sans-serif; }
+  svg .box { fill: var(--card); stroke: var(--line); stroke-width: 1.5; }
+  svg .hl { fill: var(--card); stroke: var(--accent); stroke-width: 1.5; }
+  svg .ln { stroke: var(--muted); stroke-width: 1.2; fill: none; }
+  svg .mut { fill: var(--muted); }
+  p { margin: 8px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Bank Demo Control Panel</h1>
+  <nav role="tablist" id="tabs">
+    <button role="tab" data-tab="controls" aria-selected="true">Controls</button>
+    <button role="tab" data-tab="scenario" aria-selected="false">Scenario</button>
+    <button role="tab" data-tab="arch" aria-selected="false">Architecture</button>
+    <button role="tab" data-tab="links" aria-selected="false">Links</button>
+    <button role="tab" data-tab="laptop" aria-selected="false">Laptop steps</button>
+  </nav>
+</header>
+<main>
+
+<section id="controls">
+  <p id="msg" class="sub" role="status"></p>
+  <div class="grid">
+    <div class="card"><h2>Payments fault</h2><div class="big" id="faultState">-</div><div class="sub" id="faultSub"></div>
+      <div class="row" id="faultBtns"></div></div>
+    <div class="card"><h2>Load</h2><div class="big" id="loadState">-</div><div class="sub" id="loadSub"></div>
+      <div class="row" id="loadBtns"></div></div>
+    <div class="card"><h2>Payments, last 5 min</h2><div class="big" id="p95">-</div><div class="sub">p95 latency</div>
+      <div class="sub" id="errs"></div></div>
+    <div class="card"><h2>Active alerts</h2><div class="big" id="alertCount">-</div><ul class="alerts" id="alertList"></ul></div>
+  </div>
+  <p class="sub">The fault presets match <code>scripts/trigger-incidents.sh</code>: latency adds 1500 ms, errors returns 5xx on 35% of payments requests. Restarting the services clears the fault. Changes made here do not update <code>shared/env.json</code>, so <code>validate.sh</code> still reads the fault start from the last script run.</p>
+</section>
+
+<section id="scenario" hidden>
+  <div class="card">
+    <h2>Situation</h2>
+    <p>The payments platform of a bank runs four services: payments, accounts, card-auth and fraud-check. Payments calls card-auth and fraud-check for every transfer. The platform team already runs Prometheus and wants to keep it. The security team is drowning in endpoint alerts.</p>
+  </div>
+  <h3>What the demo shows</h3>
+  <div class="grid">
+    <div class="card"><h2>Metrics</h2><p>Prometheus scrapes the services and remote-writes to Elastic. Queries use the PROMQL command in ES|QL.</p></div>
+    <div class="card"><h2>Alerts and SLO</h2><p>5xx and latency rules, plus a payments availability SLO with a burn-rate alert. The original rule runs a Workflow that opens a Case.</p></div>
+    <div class="card"><h2>Traces and logs</h2><p>EDOT Python sends traces for all four services. Application logs flow through Elastic Agent. NightShift reads the logs.</p></div>
+    <div class="card"><h2>Detection engineering</h2><p>Custom EQL, ES|QL, threshold and query rules, MITRE mappings, and tuning with an exception.</p></div>
+    <div class="card"><h2>AlertZero</h2><p>Workers triage the false positives and discover the attack on the payments workstation.</p></div>
+  </div>
+  <h3>The incident</h3>
+  <p>Turn on the payments fault from the Controls tab. Payments degrades while the other three services stay healthy, so the metrics, the alerts, the traces and the NightShift investigation all point at the same service.</p>
+</section>
+
+<section id="arch" hidden>
+  <div class="card">
+    <svg viewBox="0 0 900 430" width="100%" role="img" aria-label="Architecture: host A services send metrics, logs and traces to the Observability project; host B and synthetic data feed the Security project">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="mut"/></marker></defs>
+      <rect class="box" x="10" y="10" width="330" height="330" rx="8"/>
+      <text x="22" y="32" font-weight="600">Host A (EC2)</text>
+      <rect class="hl" x="30" y="48" width="130" height="38" rx="6"/><text x="52" y="72">payments</text>
+      <rect class="box" x="30" y="100" width="130" height="38" rx="6"/><text x="52" y="124">card-auth</text>
+      <rect class="box" x="30" y="152" width="130" height="38" rx="6"/><text x="52" y="176">fraud-check</text>
+      <rect class="box" x="30" y="204" width="130" height="38" rx="6"/><text x="52" y="228">accounts</text>
+      <rect class="box" x="190" y="48" width="130" height="38" rx="6"/><text x="206" y="72">load generator</text>
+      <rect class="box" x="190" y="100" width="130" height="38" rx="6"/><text x="206" y="124">Prometheus</text>
+      <rect class="box" x="190" y="152" width="130" height="38" rx="6"/><text x="206" y="176">Filebeat</text>
+      <rect class="box" x="190" y="204" width="130" height="38" rx="6"/><text x="206" y="228">control panel</text>
+      <text class="mut" x="30" y="270">EDOT Python on each service</text>
+      <text class="mut" x="30" y="288">node_exporter for host metrics</text>
+      <text class="mut" x="30" y="306">Elastic Agent for host logs</text>
+      <path class="ln" d="M190 67H160" marker-end="url(#ar)"/>
+      <rect class="box" x="560" y="10" width="330" height="200" rx="8"/>
+      <text x="572" y="32" font-weight="600">Observability project (Serverless)</text>
+      <text x="580" y="60">metrics-bank.prometheus-*</text><text x="580" y="82">logs.ecs.bank</text><text x="580" y="104">traces-generic.otel-default</text>
+      <text x="580" y="134">Alerts, SLO, dashboards, Workflow</text><text x="580" y="156">Agent Builder, NightShift</text>
+      <path class="ln" d="M320 119H560" marker-end="url(#ar)"/><text class="mut" x="372" y="112">remote write</text>
+      <path class="ln" d="M320 171H430V150H560" marker-end="url(#ar)"/><text class="mut" x="352" y="188">logs</text>
+      <path class="ln" d="M160 67V30H440V74H560" marker-end="url(#ar)"/><text class="mut" x="300" y="24">traces (OTLP)</text>
+      <rect class="box" x="10" y="360" width="330" height="62" rx="8"/>
+      <text x="22" y="382" font-weight="600">Host B (EC2)</text><text class="mut" x="22" y="402">Ubuntu, Elastic Defend</text>
+      <rect class="box" x="560" y="250" width="330" height="172" rx="8"/>
+      <text x="572" y="272" font-weight="600">Security project (Serverless)</text>
+      <text x="580" y="300">Endpoint events, custom + prebuilt rules</text><text x="580" y="322">Alerts, exceptions, dashboards</text><text x="580" y="344">AlertZero Workers</text>
+      <path class="ln" d="M340 391H450V340H560" marker-end="url(#ar)"/>
+      <rect class="box" x="360" y="268" width="150" height="38" rx="6"/><text x="372" y="292">generate_data.py</text>
+      <path class="ln" d="M510 287H560" marker-end="url(#ar)"/>
+      <text class="mut" x="360" y="326">synthetic bank events</text><text class="mut" x="360" y="344">(from the laptop)</text>
+    </svg>
+  </div>
+</section>
+
+<section id="links" hidden>
+  <h3>Observability project</h3><div class="links" id="linksObs"></div>
+  <h3>Security project</h3><div class="links" id="linksSec"></div>
+  <p class="sub" id="linksNote"></p>
+</section>
+
+<section id="laptop" hidden>
+  <p class="sub">These need credentials that are not on host A, so they run from the project directory on your laptop. Use the buttons to copy.</p>
+  <div id="cmds"></div>
+</section>
+
+</main>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const HDR = { "Content-Type": "application/json", "X-Demo-Panel": "1" };
+let cfg = null;
+
+// ---- tabs
+document.querySelectorAll("#tabs button").forEach((b) => b.addEventListener("click", () => {
+  document.querySelectorAll("#tabs button").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
+  document.querySelectorAll("main > section").forEach((s) => { s.hidden = s.id !== b.dataset.tab; });
+}));
+
+function say(text, cls) { const m = $("msg"); m.textContent = text; m.className = cls || "sub"; }
+
+async function post(path, body) {
+  try {
+    const r = await fetch(path, { method: "POST", headers: HDR, body: JSON.stringify(body) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || r.statusText);
+    return d;
+  } catch (e) { say("Failed: " + e.message, "bad"); return null; }
+}
+
+// ---- controls
+function buttons(el, items, onClick) {
+  el.replaceChildren();
+  items.forEach((it) => {
+    const b = document.createElement("button");
+    b.className = "act"; b.textContent = it.label; b.dataset.key = it.key;
+    b.addEventListener("click", () => onClick(it.key, b));
+    el.appendChild(b);
+  });
+}
+
+function mark(el, key) { el.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.key === String(key))); }
+
+async function refresh() {
+  let s;
+  try { s = await (await fetch("/api/status")).json(); } catch (e) { say("Panel cannot reach its backend", "bad"); return; }
+  const f = s.fault, l = s.load, t = s.traffic;
+  if (f) {
+    $("faultState").textContent = f.mode === "off" ? "Off" : f.mode === "latency" ? "Latency +" + f.latency_ms + " ms" : "Errors " + Math.round(f.error_rate * 100) + "%";
+    $("faultState").className = "big " + (f.mode === "off" ? "ok" : "bad");
+    mark($("faultBtns"), f.mode);
+    const c = s.fault_changed_by_panel;
+    $("faultSub").textContent = c && c.at ? "Changed here at " + new Date(c.at * 1000).toLocaleTimeString() : "";
+  } else { $("faultState").textContent = "unreachable"; $("faultState").className = "big warn"; }
+  if (l) {
+    $("loadState").textContent = l.rps > 0 ? l.rps + " rps" : "Paused";
+    $("loadSub").textContent = l.sent + " sent, " + l.errors + " errors";
+    mark($("loadBtns"), l.rps);
+  } else { $("loadState").textContent = "unreachable"; }
+  if (t) {
+    $("p95").textContent = t.p95_ms + " ms";
+    $("errs").textContent = t.requests + " requests, " + t.errors + " 5xx (" + t.error_pct + "%)";
+    $("errs").className = "sub " + (t.error_pct > 5 ? "bad" : "");
+  } else { $("p95").textContent = "-"; $("errs").textContent = "Elasticsearch not reachable"; }
+  const list = $("alertList"); list.replaceChildren();
+  if (s.alerts) {
+    $("alertCount").textContent = s.alerts.reduce((n, a) => n + a.count, 0);
+    s.alerts.forEach((a) => { const li = document.createElement("li"); li.textContent = a.rule + (a.count > 1 ? " (" + a.count + ")" : ""); list.appendChild(li); });
+  } else { $("alertCount").textContent = "-"; }
+}
+
+async function init() {
+  cfg = await (await fetch("/api/config")).json();
+  buttons($("faultBtns"), [{ key: "off", label: "Off" }, { key: "latency", label: "Latency" }, { key: "errors", label: "Errors" }], async (mode, b) => {
+    b.disabled = true;
+    const d = await post("/api/fault", { mode });
+    b.disabled = false;
+    if (d) { say("Fault set to " + mode + " at " + new Date().toLocaleTimeString() + ". The 5xx rule should fire within about 2 minutes.", "ok"); refresh(); }
+  });
+  buttons($("loadBtns"), cfg.load_steps.map((n) => ({ key: n, label: n === 0 ? "Pause" : String(n) })), async (rps, b) => {
+    b.disabled = true;
+    const d = await post("/api/load", { rps: Number(rps) });
+    b.disabled = false;
+    if (d) { say("Load set to " + rps + " rps", "ok"); refresh(); }
+  });
+  const fill = (el, items) => items.forEach((x) => {
+    const a = document.createElement("a"); a.href = x.url; a.target = "_blank"; a.rel = "noopener"; a.textContent = x.label; el.appendChild(a);
+  });
+  fill($("linksObs"), cfg.observability); fill($("linksSec"), cfg.security);
+  if (!cfg.observability.length) $("linksNote").textContent = "KIBANA_URL is not set on host A. Re-run terraform apply and scripts/refresh-host-a.sh.";
+
+  const cmds = [
+    ["Security data (rules look back 30 to 60 minutes, so load it shortly before showing alerts)", "scripts/.venv/bin/python scripts/generate_data.py --spread-minutes 3 --yes"],
+    ["Attack on host B", "scripts/attack.sh"],
+    ["Show tuning: attach the exception to the noisy rules", "scripts/tune-rules.sh"],
+    ["Reset tuning before the next run", "scripts/tune-rules.sh --revert"],
+    ["Check every acceptance criterion", "scripts/validate.sh --skip-llm"],
+    ["Clean up the attack on host B", "scripts/attack.sh --cleanup"],
+    ["Reset the demo data", "scripts/reset-demo.sh --yes --regenerate"],
+    ["Open this panel (SSM port-forward)", "scripts/open-control-panel.sh"],
+  ];
+  const box = $("cmds");
+  cmds.forEach(([label, cmd]) => {
+    const row = document.createElement("div"); row.className = "cmd";
+    const t = document.createElement("div"); t.className = "t";
+    const p = document.createElement("div"); p.textContent = label;
+    const c = document.createElement("code"); c.textContent = cmd;
+    t.append(p, c);
+    const b = document.createElement("button"); b.className = "act"; b.textContent = "Copy";
+    b.addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(cmd); b.textContent = "Copied"; } catch (e) { b.textContent = "Select and copy"; }
+      setTimeout(() => { b.textContent = "Copy"; }, 1500);
+    });
+    row.append(t, b); box.appendChild(row);
+  });
+  refresh(); setInterval(refresh, 5000);
+}
+init().catch(() => say("Panel failed to load its configuration", "bad"));
+</script>
+</body>
+</html>
