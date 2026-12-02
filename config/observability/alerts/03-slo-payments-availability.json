@@ -1,0 +1,19 @@
+{
+  "id": "bank-payments-availability",
+  "name": "Payments availability",
+  "description": "Share of payments requests that do not return a 5xx",
+  "indicator": {
+    "type": "sli.kql.custom",
+    "params": {
+      "index": "logs.ecs.bank",
+      "filter": "service.name : \"payments\"",
+      "good": "http.response.status_code < 500",
+      "total": "http.response.status_code : *",
+      "timestampField": "@timestamp"
+    }
+  },
+  "timeWindow": {"duration": "7d", "type": "rolling"},
+  "budgetingMethod": "occurrences",
+  "objective": {"target": 0.99},
+  "tags": ["Bank Demo"]
+}

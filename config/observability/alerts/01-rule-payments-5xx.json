@@ -1,0 +1,19 @@
+{
+  "_id": "bank-obs-payments-5xx",
+  "name": "Bank - 5xx errors by service",
+  "rule_type_id": "observability.rules.custom_threshold",
+  "consumer": "alerts",
+  "schedule": {"interval": "1m"},
+  "tags": ["Bank Demo", "Observability"],
+  "params": {
+    "criteria": [
+      {"comparator": ">", "threshold": [20], "timeSize": 5, "timeUnit": "m",
+       "metrics": [{"name": "A", "aggType": "count", "filter": "http.response.status_code >= 500"}]}
+    ],
+    "groupBy": ["service.name"],
+    "alertOnNoData": false,
+    "alertOnGroupDisappear": false,
+    "searchConfiguration": {"query": {"query": "", "language": "kuery"}, "index": "bank-app-logs"}
+  },
+  "actions": []
+}

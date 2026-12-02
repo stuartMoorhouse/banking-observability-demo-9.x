@@ -13,6 +13,12 @@
 
 name: bank
 
+# EDOT Python tracing to the Managed OTLP endpoint of the Observability project. Values come from /opt/bank/.env.
+x-otel: &otel
+  OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT}
+  OTEL_EXPORTER_OTLP_HEADERS: ${OTEL_EXPORTER_OTLP_HEADERS}
+  OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=demo
+
 x-service: &service
   build: ./bank_services
   restart: unless-stopped
@@ -25,6 +31,8 @@ services:
     <<: *service
     container_name: payments
     environment:
+      <<: *otel
+      OTEL_SERVICE_NAME: payments
       SERVICE_NAME: payments
       PORT: "8081"
       DOWNSTREAMS: "http://card-auth:8083/card/authorize,http://fraud-check:8084/fraud/score"
@@ -37,6 +45,8 @@ services:
     <<: *service
     container_name: accounts
     environment:
+      <<: *otel
+      OTEL_SERVICE_NAME: accounts
       SERVICE_NAME: accounts
       PORT: "8082"
       LOG_DIR: /var/log/bank
@@ -47,6 +57,8 @@ services:
     <<: *service
     container_name: card-auth
     environment:
+      <<: *otel
+      OTEL_SERVICE_NAME: card-auth
       SERVICE_NAME: card-auth
       PORT: "8083"
       LOG_DIR: /var/log/bank
@@ -57,6 +69,8 @@ services:
     <<: *service
     container_name: fraud-check
     environment:
+      <<: *otel
+      OTEL_SERVICE_NAME: fraud-check
       SERVICE_NAME: fraud-check
       PORT: "8084"
       LOG_DIR: /var/log/bank

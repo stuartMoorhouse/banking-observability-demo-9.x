@@ -1,0 +1,18 @@
+{
+  "_id": "bank-obs-payments-slo-burn",
+  "_notes": "__SLO_ID__ is replaced with the id in 03-slo-payments-availability.json. Burn rate 14.4 over 1 h (short window 5 min) is the standard fast-burn page: it spends 2% of a 7-day budget in an hour.",
+  "name": "Bank - Payments availability SLO burn rate",
+  "rule_type_id": "slo.rules.burnRate",
+  "consumer": "slo",
+  "schedule": {"interval": "1m"},
+  "tags": ["Bank Demo", "Observability"],
+  "params": {
+    "sloId": "__SLO_ID__",
+    "windows": [
+      {"id": "fast-burn", "burnRateThreshold": 14.4, "maxBurnRateThreshold": 100,
+       "longWindow": {"value": 1, "unit": "h"}, "shortWindow": {"value": 5, "unit": "m"},
+       "actionGroup": "slo.burnRate.alert"}
+    ]
+  },
+  "actions": []
+}

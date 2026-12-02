@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks all 12 acceptance criteria from .claude/spec/spec.md. Prints PASS/FAIL/MANUAL per criterion,
+# Checks the 12 acceptance criteria from .claude/spec/spec.md plus criterion 13 (Observability alerts and traces). Prints PASS/FAIL/MANUAL per criterion,
 # actual-vs-target alert counts, and writes results/validation.json. Exit code is non-zero on any FAIL.
 # Usage: validate.sh [--skip-llm]   (--skip-llm skips the Agent Builder converse call, which costs tokens)
 set -euo pipefail
@@ -191,6 +191,17 @@ if [ -s "$ROOT_DIR/README.md" ] && [ -s "$ROOT_DIR/docs/runbook.md" ]; then
   rec 12 "README and docs/runbook.md exist" PASS "README.md $(wc -l < "$ROOT_DIR/README.md" | tr -d ' ') lines; runbook $(wc -l < "$ROOT_DIR/docs/runbook.md" | tr -d ' ') lines"
 else
   rec 12 "README and docs/runbook.md exist" FAIL "missing README.md or docs/runbook.md"
+fi
+
+# ------------------------------------------------------------------ 13 Observability alerts and traces (extra to the 12 spec criteria)
+if [ "$OBS_OK" = 1 ]; then
+  use_project obs
+  oa="$(es_post "/.alerts-observability.*/_search" '{"size":0,"query":{"term":{"kibana.alert.rule.tags":"Bank Demo"}},"aggs":{"r":{"terms":{"field":"kibana.alert.rule.name"}}}}' 2>/dev/null || echo '{}')"
+  ocnt="$(jq -r '[.aggregations.r.buckets[]?] | length' <<<"$oa" 2>/dev/null || echo 0)"
+  tsv="$(es_post "/traces-*otel*/_search" '{"size":0,"query":{"range":{"@timestamp":{"gte":"now-30m"}}},"aggs":{"s":{"cardinality":{"field":"service.name"}}}}' 2>/dev/null | jq -r '.aggregations.s.value // 0' 2>/dev/null || echo 0)"
+  d="observability alert rules with alerts=${ocnt:-0}/3 (needs the fault on); services sending traces in 30 min=${tsv:-0}/4"
+  if [ "${ocnt:-0}" -ge 1 ] && [ "${tsv:-0}" -ge 4 ]; then rec 13 "Observability alerts fire and all four services send traces" PASS "$d"
+  else rec 13 "Observability alerts fire and all four services send traces" FAIL "$d"; fi
 fi
 
 # ------------------------------------------------------------------ report

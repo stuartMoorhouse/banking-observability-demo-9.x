@@ -10,7 +10,7 @@ NightShift and AlertZero are Preview features and several API paths used by the 
 |---|---|
 | Observability Serverless project (Complete tier) | Receives Prometheus remote write, service logs, host metrics. Hosts the dashboard, alert rule, Workflow, Agent Builder agent, NightShift |
 | Security Serverless project | Receives synthetic events and Elastic Defend telemetry. Hosts the rules, alerts and AlertZero |
-| Host A (EC2) | Four banking services (payments, accounts, card-auth, fraud-check), node_exporter, Prometheus, load generator, Elastic Agent for logs |
+| Host A (EC2) | Four banking services (payments, accounts, card-auth, fraud-check) instrumented with EDOT Python for traces, node_exporter, Prometheus, load generator, Elastic Agent for logs |
 | Host B (EC2) | Ubuntu with Elastic Agent and Elastic Defend |
 
 Timeline: allow about 20 minutes to deploy, 10 minutes to configure, and up to 2.5 hours before NightShift shows a detection. Start the fault early (step 6).
@@ -79,6 +79,28 @@ scripts/deploy-dashboards.sh        # Bank SOC Overview (Security) and Bank Paym
 - The tuning exceptions in `config/security/exceptions.json` are not applied by this step. They are part of the demo (section 7.9).
 - Both dashboard scripts update an existing dashboard with the same title instead of creating a duplicate.
 
+```bash
+scripts/deploy-obs-alerts.sh        # Observability alerts and SLO (idempotent)
+```
+
+- Creates a data view for `logs.ecs.bank` and three Observability-native alerts from `config/observability/alerts/`: "Bank - 5xx errors by service" (custom threshold, grouped by service), "Bank - Payments p95 latency above 500 ms" (custom threshold), and the "Payments availability" SLO (99%, rolling 7 days) with a burn-rate rule. Alerts land in `.alerts-observability.threshold` and `.alerts-observability.slo`, not in `.alerts-stack` where the original "Payments latency or error ratio breach" rule writes.
+- The latency rule only fires under the latency fault (`trigger-incidents.sh start latency`). The errors fault triggers the other two. The latency rule has not been fired in testing.
+- The SLO burn-rate rule needs a few minutes of SLO data after creation before it can alert.
+
+## 4.2 Tracing (EDOT Python)
+
+The four services run under `opentelemetry-instrument` (EDOT Python) and send traces to the Managed OTLP endpoint of the Observability project (`endpoints.ingest`), landing in `traces-generic.otel-default`. Terraform creates the API key (`terraform/elastic_otlp.tf`, `apm` application `event:write` only) and writes the endpoint and key to `host-a.env` in the S3 bucket. A fresh `terraform apply` therefore deploys tracing from boot.
+
+To push a change in `config/host-a` or the environment file to a running host without recreating it:
+
+```bash
+cd terraform && terraform apply      # updates only the S3 objects
+cd .. && scripts/refresh-host-a.sh   # pulls them onto host A and rebuilds the containers
+scripts/trigger-incidents.sh start errors   # the restart resets the in-memory fault
+```
+
+If the alert "Payments latency or error ratio breach" was already active, it stays one continuous alert across the restart, so criterion 4 in `validate.sh` (which counts alerts that started after the fault) can report no alert. Stop the fault, wait for the alert to recover, then start it again for a clean measurement.
+
 ## 5. Manual onboarding (no API)
 
 Observability Kibana, NightShift (Complete tier, default space only):
@@ -123,6 +145,7 @@ The demo is ready when `validate.sh` reports no FAIL, the alert count is at leas
 5. Do not approve anything yet; approvals are part of the demo.
 6. Detection engineering: confirm `scripts/tune-rules.sh --revert` has been run (the rules must be untuned at the start), that the four `Bank Demo` rules show alerts in Security > Alerts, and that the "Bank SOC Overview" dashboard shows data. If the last data load was more than 30 minutes ago, run `generate_data.py` again and wait for the rules to run.
 7. Payments dashboard: the 5xx rate and the warnings panels are empty until the fault runs. Start it (`scripts/trigger-incidents.sh start errors`) before opening "Bank Payments Service Health".
+8. Observability alerts and traces: in Observability > Alerts the "Bank" rules show alerts (5xx and SLO burn rate under the errors fault), and Applications > Service inventory lists payments, accounts, card-auth and fraud-check. `validate.sh` criterion 13 checks both.
 
 ## 7. Presenter talk-track
 
@@ -196,6 +219,12 @@ Tested result: the custom threshold rule went from 1 alert before tuning to 0 af
 - "Bank Payments Service Health" (Observability project, last hour): requests, 5xx error rate, payments p95 latency, requests and p95 latency by service, 5xx errors by service, an endpoint table and recent warnings and errors. These come from the application logs; with the fault running, only payments degrades. The endpoint table parses method and path from the log message.
 - "Bank Prometheus Overview" (section 7.2) shows the same incident from the Prometheus metrics. Compare the two: metrics through PromQL, logs through ES|QL, in one place.
 
+### 7.11 Observability alerts and traces (4 min)
+
+- Alerts: with the errors fault on, open Observability > Alerts. "Bank - 5xx errors by service" fires for payments only (it is grouped by service), and the burn-rate rule on the "Payments availability" SLO fires once the error budget burns faster than 14.4 times the allowed rate. Open the SLO to show availability against the 99% target. All of these are rules in `config/observability/alerts/`, deployed with `scripts/deploy-obs-alerts.sh`.
+- Traces: open Applications > Service inventory. The payments service calls card-auth and fraud-check, so a single trace spans three services. With the fault on, open a failed `POST /payments/transfer` trace to show the 500 and its downstream calls. About 37% of traces in testing spanned more than one service.
+- The latency rule is quiet under the errors fault. To show it, run `scripts/trigger-incidents.sh start latency` (not yet exercised in testing).
+
 ## 8. After the demo
 
 Stop the fault and the load: `scripts/trigger-incidents.sh stop` and `scripts/generate-load.sh stop`. Remove the attack artifacts from host B with `scripts/attack.sh --cleanup` (skip if isolated). For a fresh run: `scripts/reset-demo.sh --yes --regenerate`. Otherwise tear down.
@@ -234,7 +263,7 @@ After destroy, confirm in the Elastic Cloud console that both projects are gone 
 | Path | Purpose |
 |---|---|
 | `terraform/` | Projects, hosts, network, enrollment, `shared/infra.json` |
-| `config/observability/` | Fleet packages, PromQL queries, dashboards (`dashboard.json`, `dashboard-payments-health.json`), rule, connector, Workflow, Agent Builder |
+| `config/observability/` | Fleet packages, PromQL queries, dashboards (`dashboard.json`, `dashboard-payments-health.json`), rule, Observability alerts and SLO (`alerts/`), connector, Workflow, Agent Builder |
 | `config/security/` | Advanced settings, packages, Defend policy, prebuilt rules, custom rules (`custom-rules/`), tuning exceptions (`exceptions.json`), SOC dashboard (`dashboard-soc-overview.json`), false-positive actions |
 | `config/host-a/` | Docker compose bundle for the banking services |
 | `scripts/` | Configure, load, fault, attack, data, validate, reset (see `scripts/README.md`) |

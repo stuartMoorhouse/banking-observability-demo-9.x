@@ -1,0 +1,19 @@
+{
+  "_id": "bank-obs-payments-p95-latency",
+  "_notes": "event.duration is in nanoseconds: 500000000 = 500 ms. Fires under the latency fault (trigger-incidents.sh start latency), not the errors fault.",
+  "name": "Bank - Payments p95 latency above 500 ms",
+  "rule_type_id": "observability.rules.custom_threshold",
+  "consumer": "alerts",
+  "schedule": {"interval": "1m"},
+  "tags": ["Bank Demo", "Observability"],
+  "params": {
+    "criteria": [
+      {"comparator": ">", "threshold": [500000000], "timeSize": 5, "timeUnit": "m",
+       "metrics": [{"name": "A", "aggType": "p95", "field": "event.duration"}]}
+    ],
+    "alertOnNoData": false,
+    "alertOnGroupDisappear": false,
+    "searchConfiguration": {"query": {"query": "service.name : \"payments\"", "language": "kuery"}, "index": "bank-app-logs"}
+  },
+  "actions": []
+}

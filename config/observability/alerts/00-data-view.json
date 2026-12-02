@@ -1,0 +1,4 @@
+{
+  "data_view": {"id": "bank-app-logs", "name": "Bank application logs", "title": "logs.ecs.bank", "timeFieldName": "@timestamp"},
+  "override": true
+}
