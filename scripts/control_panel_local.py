@@ -6,6 +6,7 @@ Serves the page in scripts/control-panel/index.html at http://localhost:8091:
     with live payments p95, 5xx rate, fault state and active alerts read from the Observability project.
   - Demo steps: a fixed allowlist of project scripts, run as subprocesses with your own credentials
     (shared/infra.json, your AWS profile), with output streamed to the page.
+  - Alert queue counter: open Security alerts against the one real incident, which falls as proposals are approved.
   - Links to both Kibana projects.
 Nothing runs on host A for the panel and no credentials leave this machine.
 
@@ -17,6 +18,7 @@ Usage: control_panel_local.py [--port 8091]
 import argparse
 import base64
 import collections
+import datetime
 import json
 import os
 import signal
@@ -39,10 +41,12 @@ STEPS = {
                            [PY, "-I", "scripts/generate_data.py", "--spread-minutes", "3", "--yes"], False),
     "attack": ("Run attack on host B", "Benign Elastic Defend detectable simulation on the Security host.",
                ["scripts/attack.sh"], False),
-    "tune": ("Show tuning", "Attach the svc-deploy exception to the noisy encoded PowerShell rules.",
-             ["scripts/tune-rules.sh"], False),
-    "tune-revert": ("Reset tuning", "Remove the exceptions so the next run starts noisy.",
-                    ["scripts/tune-rules.sh", "--revert"], False),
+    "mark-fps": ("Mark false positives",
+                 "Tags and closes the encoded PowerShell and backup job alerts as False Positive. These analyst decisions are what AlertZero's Rule Tuning Worker learns from.",
+                 ["scripts/mark-false-positives.sh"], False),
+    "check-tuning": ("Check AlertZero rule proposals",
+                     "Lists what AlertZero has proposed and whether any proposal changes a rule. Run the Rule Tuning Worker in AlertZero first (Workflows, View, Managed, Run).",
+                     ["scripts/check-alertzero-proposals.sh"], False),
     "validate": ("Check acceptance criteria", "Checks the whole demo against its acceptance criteria. Skips the Agent Builder call.",
                  ["scripts/validate.sh", "--skip-llm"], False),
     "attack-cleanup": ("Clean up the attack", "Removes the simulation artifacts from host B.",
@@ -110,8 +114,8 @@ def infra():
         return {}
 
 
-def es_request(path, body):
-    obs = infra().get("observability", {})
+def es_request(path, body, project="observability"):
+    obs = infra().get(project, {})
     url, user, pw = (obs.get("elasticsearch_url") or "").rstrip("/"), obs.get("username"), obs.get("password")
     if not (url and user and pw):
         return None
@@ -146,6 +150,58 @@ def alerts():
         return [{"rule": b["key"], "count": b["doc_count"]} for b in d["aggregations"]["r"]["buckets"]]
     except (TypeError, KeyError):
         return None
+
+
+ATTACK_HOSTS = ["WIN-PAY-04", "WIN-CARD-01"]
+
+
+def flood():
+    """Security alert queue: total, open, closed, and open alerts on the attack-chain hosts (the one incident)."""
+    d = es_request("/.alerts-security.alerts-default/_search", {"size": 0, "track_total_hits": True, "aggs": {
+        "open": {"filter": {"term": {"kibana.alert.workflow_status": "open"}}, "aggs": {
+            "attack": {"filter": {"terms": {"host.name": ATTACK_HOSTS}}}}},
+        "closed": {"filter": {"term": {"kibana.alert.workflow_status": "closed"}}}}}, project="security")
+    try:
+        a = d["aggregations"]
+        attack = a["open"]["attack"]["doc_count"]
+        return {"total": d["hits"]["total"]["value"], "open": a["open"]["doc_count"], "closed": a["closed"]["doc_count"],
+                "open_attack": attack, "open_noise": a["open"]["doc_count"] - attack,
+                "incidents": 1 if attack else 0}
+    except (TypeError, KeyError):
+        return None
+
+
+# How each kind of data reaches the Observability project: (label, how it travels, stream pattern, index fragment)
+DATA_PATHS = (
+    ("Prometheus metrics", "remote write", "metrics-bank.prometheus-*", "metrics-bank.prometheus"),
+    ("OTel traces", "OTLP, EDOT Python", "traces-generic.otel-*", "traces-generic.otel"),
+    ("OTel metrics", "OTLP, EDOT Python", "metrics-generic.otel-*", "metrics-generic.otel"),
+    ("Application logs", "Filebeat", "logs.ecs.bank", "logs.ecs.bank"),
+    ("Host metrics", "Elastic Agent", "metrics-system.cpu-*", "metrics-system.cpu"),
+)
+
+
+def data_paths():
+    """Documents received in the last 10 minutes and the age of the newest one, for each way data reaches Elastic."""
+    q = ("FROM " + ", ".join(p[2] for p in DATA_PATHS) + " METADATA _index | WHERE @timestamp > NOW() - 10 minutes "
+         "| STATS docs = COUNT(*), newest = MAX(@timestamp) BY _index")
+    d = es_request("/_query?format=json", {"query": q})
+    if not d or "values" not in d:
+        return None
+    now = datetime.datetime.now(datetime.timezone.utc)
+    found = {}
+    for docs, newest, index in d["values"]:
+        for label, _, _, frag in DATA_PATHS:
+            if frag in index:
+                try:
+                    age = max(0, int((now - datetime.datetime.fromisoformat(newest.replace("Z", "+00:00"))).total_seconds()))
+                except (TypeError, ValueError):
+                    age = None
+                prev = found.get(label)
+                found[label] = {"docs": (prev["docs"] if prev else 0) + (docs or 0),
+                                "age_s": age if not prev or prev["age_s"] is None else min(prev["age_s"], age or 0)}
+    return [{"label": label, "route": route, "stream": stream, "docs": found.get(label, {}).get("docs", 0),
+             "age_s": found.get(label, {}).get("age_s")} for label, route, stream, _ in DATA_PATHS]
 
 
 def fault_state():
@@ -224,7 +280,7 @@ class Handler(BaseHTTPRequestHandler):
                 since = {"mode": remembered["fault"], "at": remembered["fault_at"]}
             return self._send(200, {"now": int(time.time()), "fault": fault_state(), "load": (
                 {"rps": remembered["load"]} if remembered["load"] is not None else None),
-                "traffic": traffic(), "alerts": alerts(), "fault_changed_by_panel": since})
+                "traffic": traffic(), "alerts": alerts(), "flood": flood(), "data_paths": data_paths(), "fault_changed_by_panel": since})
         if path == "/api/config":
             o, c = kibana_links()
             return self._send(200, {"observability": o, "security": c, "load_steps": list(LOAD_STEPS)})

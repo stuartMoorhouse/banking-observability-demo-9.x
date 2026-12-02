@@ -4,6 +4,26 @@ Step-by-step guide to deploy, run, present and tear down the demo. It covers Pro
 
 NightShift and AlertZero are Preview features and several API paths used by the scripts were written from documentation. Where a step cannot be automated, the script prints the manual UI step. Reference: https://www.elastic.co/docs/reference/query-languages/esql/commands/promql
 
+## Demo flow at a glance
+
+Story: Prometheus metrics in Elastic, queried with PromQL, then an incident followed through alert, Workflow, Case and agent, then the Security side. Detail in section 7.
+
+| Step | Section | Min | Show |
+|---|---|---|---|
+| 1 | 7.1 | 5 | Prometheus remote write, PromQL in ES\|QL (Discover, p99 chart) |
+| 2 | 7.2 | 3 | "Bank Prometheus Overview" dashboard |
+| 3 | 7.3 | 3 | Fault on: payments p99 and error ratio climb, other services healthy |
+| 4 | 7.4 | 5 | Alert fires, Workflow runs, Case opened with evidence |
+| 5 | 7.5 | 4 | Agent Builder: "why is payments slow?" |
+| 6 | 7.6 | 4 | NightShift detection (needs the fault running 40 min to 2.5 h) |
+| 7 | 7.7 | 6 | AlertZero Workers: triage, Attack Discovery, endpoint, rule tuning |
+| 8 | 7.9 | 8 | Custom detection rules, MITRE coverage, tuning |
+| 9 | 7.10 | 10 | SOC, Payments Service Health and Prometheus dashboards |
+| 10 | 7.11 | 4 | Observability alerts, SLO burn rate, traces |
+| 11 | 7.12 | 5 | Optional: Elastic Security MCP App in Claude Desktop (triage, attacks, cases from chat) |
+
+Metrics first (steps 1 to 3), incident response (4 to 6), Security (7 to 8), wrap-up views (9 to 10), optional MCP App (11). Start the fault early.
+
 ## 1. What gets built
 
 | Part | What it is |
@@ -76,7 +96,7 @@ scripts/deploy-dashboards.sh        # Bank SOC Overview (Security) and Bank Paym
 
 - Rules live in `config/security/custom-rules/` as one JSON file per rule: an EQL sequence (Word macro PowerShell followed by an LSASS dump), an ES|QL aggregation (the same unsigned binary on two or more hosts), a threshold rule (10 or more encoded PowerShell executions by one account) and a custom query (remote service creation with `sc.exe`). Each carries MITRE ATT&CK mappings and the tag `Bank Demo`. `deploy-custom-rules.sh --only 01` deploys a single rule.
 - The rules look back 30 to 60 minutes and run every 5 minutes, so they only alert on fresh data. Run `generate_data.py` (step 6) within 30 minutes of presenting. The first alerts appear 5 to 10 minutes after the data is indexed.
-- The tuning exceptions in `config/security/exceptions.json` are not applied by this step. They are part of the demo (section 7.9).
+- Rule tuning is proposed by AlertZero (section 7.9), not applied here. `config/security/exceptions.json` and `scripts/tune-rules.sh` are a hand-written fallback, not part of the normal flow.
 - Both dashboard scripts update an existing dashboard with the same title instead of creating a duplicate.
 
 ```bash
@@ -110,10 +130,31 @@ scripts/control-panel-local.sh      # then open http://localhost:8091
 ```
 
 - Controls: payments fault (off, latency, errors) and load rate (pause, 5, 10, 20, 40, 80 rps), plus live payments p95, 5xx rate, fault state and active alerts. Fault and load changes run `trigger-incidents.sh` and `generate-load.sh` over SSM, so each takes a few seconds; because they use the scripts, `shared/env.json` gets the fault start time and `validate.sh` criterion 4 measures it. Status is read from the Observability project in Elasticsearch.
-- Demo steps: Load security data, Run attack on host B, Show tuning, Reset tuning, Check acceptance criteria, Clean up the attack, Reset the demo data. Each is a Run button; output streams into the page. One step runs at a time and Stop ends it. Reset the demo data asks for confirmation.
-- Scenario, Architecture and Links tabs for the Observability and Security projects.
+- Security alert queue card (Controls tab): open Security alerts against the one real incident, refreshed every 3 seconds, with Flood the queue and Reset buttons. Used in section 7.7.
+- Demo steps: Load security data, Run attack on host B, Mark false positives, Check AlertZero rule proposals, Check acceptance criteria, Clean up the attack, Reset the demo data. Each is a Run button; output streams into the page. One step runs at a time and Stop ends it. Reset the demo data asks for confirmation.
+- "Data flowing into Elastic" card on Controls: one row per way data reaches the Observability project (Prometheus remote write, OTel traces, OTel metrics, Filebeat logs, Elastic Agent host metrics), with the documents received in the last 10 minutes and the age of the newest. Green means newest under 2 minutes old, so a dead remote write or collector shows up before you present.
+- Scenario, Architecture and Links tabs for the Observability and Security projects. The Architecture drawing labels each arrow with the stream it lands in.
 - The fault tile follows the Prometheus gauge `bank_fault_active`, so it shows a fault set outside the panel as a plain "On" (without the mode). The load tile shows the last rate set from the panel and says "Not set" until you pick one.
 - It uses your own credentials: the project credentials in `shared/infra.json` and your AWS profile. It binds to `127.0.0.1`, rejects other Host headers and POSTs without the `X-Demo-Panel` header, and can only run the fixed commands in `scripts/control_panel_local.py`.
+
+## 4.4 Elastic Security MCP App (Claude Desktop, optional)
+
+Elastic's open-source reference MCP App (https://github.com/elastic/example-mcp-app-security, public preview, not a supported product feature). It runs on your laptop and puts interactive Security dashboards (alert triage, Attack Discovery, cases, detection rules, threat hunt) inside the chat. It uses the Security project only.
+
+Already prepared in `shared/mcp-app/` (git-ignored, contains a credential):
+- `example-mcp-app-security.mcpb`: release v1.0.9 bundle for Claude Desktop.
+- `connection.json`: the Elasticsearch URL, Kibana URL and API key for the Security project. The key is named `mcp-app-demo`, inherits the project admin role, and expires 30 days after creation.
+- `clusters.json`: the same connection in the format the app reads from `CLUSTERS_FILE`.
+
+Install (one time):
+1. Double-click `shared/mcp-app/example-mcp-app-security.mcpb`. Claude Desktop asks for three values: Elasticsearch URL, Kibana URL and API key. Copy them from `connection.json` (`jq -r '.elasticsearchUrl, .kibanaUrl, .elasticsearchApiKey' shared/mcp-app/connection.json`). Leave SSL verification on.
+2. Start a new chat and confirm the Elastic Security tools are listed.
+
+Checked without Claude Desktop: the key authenticates against Elasticsearch and Kibana, can read the 510 alerts, and the bundled server starts and lists 46 tools. The inline UI itself has not been exercised.
+
+If the Security project is rebuilt, its URLs and the key change: create a new key (Kibana > Stack Management > API Keys, or `POST /_security/api_key` on the project) and reinstall or reconfigure the bundle. The app also sends anonymised usage events to Elastic when Kibana telemetry is opted in (see the repo's `docs/telemetry.md`).
+
+For Claude Code instead, no inline UI is shown, only text: `claude mcp add elastic-security -e CLUSTERS_FILE=$PWD/shared/mcp-app/clusters.json -- node <path to dist/main.bundle.mjs from the unzipped .mcpb> --stdio`.
 
 ## 5. Manual onboarding (no API)
 
@@ -134,7 +175,7 @@ Kibana logins: username and password are in `shared/infra.json` under `observabi
 scripts/run-demo.sh --yes
 ```
 
-The script waits for both agents to be Healthy, starts the load generator, starts the payments fault, creates the Python environment (with `pip-audit`), indexes the synthetic security data, runs the attack on host B, waits for at least 60 alerts, and marks the admin-script and backup-job alerts as false positives for Rule Tuning. Logs are written to `results/`.
+The script waits for both agents to be Healthy, starts the load generator, starts the payments fault, creates the Python environment (with `pip-audit`), indexes the synthetic security data, runs the attack on host B, waits for at least 60 alerts, and marks the admin-script and backup-job alerts as false positives for Rule Tuning. The encoded PowerShell alerts of the custom threshold rule are marked too (`scripts/mark-false-positives.sh` run again, or the Mark false positives button, once those alerts exist). Logs are written to `results/`.
 
 Starting the fault now matters: NightShift needs the error logs to exist long enough to warm up. The fault runs until you stop it (`scripts/trigger-incidents.sh stop`). For a clean metrics story, stop it and restart it 10 minutes before presenting.
 
@@ -157,7 +198,12 @@ The demo is ready when `validate.sh` reports no FAIL, the alert count is at leas
 3. In Observability Kibana confirm: dashboard shows data, the rule has fired, the Case exists, the Workflow execution is green, NightShift has a detection.
 4. In Security Kibana run each AlertZero Worker on demand and check Proposed actions. Proposed actions expire after 72 hours.
 5. Do not approve anything yet; approvals are part of the demo.
-6. Detection engineering: confirm `scripts/tune-rules.sh --revert` has been run (the rules must be untuned at the start), that the four `Bank Demo` rules show alerts in Security > Alerts, and that the "Bank SOC Overview" dashboard shows data. If the last data load was more than 30 minutes ago, run `generate_data.py` again and wait for the rules to run.
+6. Detection engineering through AlertZero: the Rule Tuning Worker needs analyst decisions to learn from and there is no API to start it, so do this by hand 30 to 60 minutes before presenting:
+   1. Load fresh security data (`generate_data.py`) and wait for the `Bank Demo` rules to alert.
+   2. Run Mark false positives (`scripts/mark-false-positives.sh`). It tags and closes the `svc-deploy` encoded PowerShell alerts (prebuilt and custom rule) and the backup job alerts as False Positive.
+   3. Run the Rule Tuning Worker from Workflows, not from AlertZero (per the Elastic docs, "Run a Worker on demand"): turn on the advanced setting Show managed workflows, open Workflows, select View > Managed, find the Rule Tuning Worker and select Run in its row. Do not start it from the workflow editor that View executions opens: that is a test run. The Worker must be turned on, and a rule only qualifies when it meets the Rule Tuning thresholds (Analysis window, False positive count and False positive rate, under Configure Worker settings). To see a run or a failure: Watches > Detection Watch > Rule Tuning settings > View executions. Output is LLM-driven: if nothing comes back, run it once more.
+   4. Run Check AlertZero rule proposals (`scripts/check-alertzero-proposals.sh`) and confirm the "Review rule for tuning" items are listed. Leave them for the demo, except one review you approve to get the second, actual change proposal ready (see section 7.9).
+   If AlertZero proposes nothing after two runs, use the fallback in section 7.9.
 7. Payments dashboard: the 5xx rate and the warnings panels are empty until the fault runs. Start it (`scripts/trigger-incidents.sh start errors`) before opening "Bank Payments Service Health".
 8. Observability alerts and traces: in Observability > Alerts the "Bank" rules show alerts (5xx and SLO burn rate under the errors fault), and Applications > Service inventory lists payments, accounts, card-auth and fraud-check. `validate.sh` criterion 13 checks both.
 
@@ -189,15 +235,21 @@ Open Agent Builder and chat with the Bank Ops Assistant: "why is payments slow?"
 
 Open NightShift in the Observability project. It has been watching the service logs since the fault started and, after its warm-up, lists the payments fault as a detection with a completed investigation and proposed actions. Walk through what it found and how it reasoned from the error logs. Because detection takes 40 minutes to 2.5 hours, it only shows a result if the fault ran long enough; if it is empty, say so and use the Agent Builder answer instead.
 
-### 7.7 AlertZero Workers (6 min)
+### 7.7 Alert flood to one incident (6 min)
 
-Switch to the Security project. In Security > Alerts there are hundreds of open alerts and no way to read them all. Open AlertZero > Proposed actions:
-- Alert Triage: open a close proposal for a false-positive group (vulnerability scanner or developer installers) and show the evidence. Approve it.
-- Attack Discovery: show the attack on WIN-PAY-04 and WIN-CARD-01 for user jdoe: Outlook to Word to encoded PowerShell, credential access against LSASS, lateral movement to the card system.
-- Endpoint Analysis: for the real attack on host B, show the evidence from Elastic Defend and the proposed host isolation. Isolation cuts off the host and may remove SSM access; decline it live unless you intend to reset the host.
-- Rule Tuning: show the proposed change for a rule behind the alerts marked false positive.
+The story: a SOC drowning in alerts, and AlertZero finding the one that matters. Keep the control panel's "Security alert queue" card on a second screen or share it beside Kibana. It reads "N alerts, 1 incident" and refreshes every 3 seconds.
 
-Every Worker runs at Manual autonomy, so a person approves each action.
+Before you start: run Load security data shortly before (rules look back 30 to 60 minutes), run each Worker once, and run Check AlertZero rule proposals to confirm Alert Triage close proposals exist. If you need a clean queue, use Flood the queue (or Reset on the card). Do not approve anything in advance.
+
+1. Open Security > Alerts. Show the hundreds of open alerts and say that no team can read them all. The panel card shows the same number, with one incident among it.
+2. Open AlertZero > Proposed actions. Alert Triage has queued a close proposal for each false-positive group (vulnerability scanner, developer installers, backup jobs, `svc-deploy` encoded PowerShell). Open one and show the evidence AlertZero gathered.
+3. Approve the first group. The panel count drops by that group's size. Switch to Security > Alerts and refresh to show the same drop in Kibana.
+4. Approve two more groups. Each approval is a visible step down. Every Worker runs at Manual autonomy, so the audience sees that a person makes each call and AlertZero does the reading.
+5. When only the attack remains, the card turns green and reads "N alerts, 1 incident". Open Attack Discovery: the attack on WIN-PAY-04 and WIN-CARD-01 for user jdoe, with the plain-language narrative and MITRE mapping (Outlook to Word to encoded PowerShell, credential access against LSASS, lateral movement to the card system).
+6. Open Endpoint Analysis for the real attack on host B and show the Elastic Defend evidence and the proposed host isolation. Isolation cuts off the host and may remove SSM access; decline it live unless you intend to reset the host.
+7. Finish with Rule Tuning: show the proposed change for a rule behind the alerts marked false positive, so next time the noise never reaches the queue.
+
+Notes: the count falls only when a close proposal is approved, not on its own. The card counts open alerts; the "1 incident" is the attack on the two attack hosts and shows 0 if no alert on them is open. To run the story again, use Reset on the card.
 
 ### 7.8 If something goes wrong
 
@@ -219,13 +271,14 @@ Open Security > Rules and filter on the tag `Bank Demo`. These four rules are co
 - Threshold and query rules: encoded PowerShell volume per account, and `sc.exe` creating a service on a remote host.
 - Coverage: each rule maps to a MITRE ATT&CK technique. Open the MITRE panel on "Bank SOC Overview" to show alerts by tactic.
 
-Tuning (needs the rules untuned at the start):
-1. Show the "Burst of Encoded PowerShell by One Account" alert. The account is `svc-deploy`, the deployment automation, so this is noise.
-2. Run `scripts/tune-rules.sh`. It attaches a narrow exception: the `svc-deploy` account AND a parent of `ccmexec.exe` or `ansible-runner.exe`. Encoded PowerShell under any other account or parent still alerts.
-3. Load fresh data with `scripts/.venv/bin/python scripts/generate_data.py --spread-minutes 3 --yes`, wait about 10 minutes, and show that the rule produces no new alert. Existing alerts stay open; exceptions only apply to future runs.
-4. `scripts/tune-rules.sh --revert` removes the exceptions so the demo can be run again.
+Tuning, proposed by AlertZero:
+1. Show the "Burst of Encoded PowerShell by One Account" alerts and the 150 "Suspicious Windows Powershell Arguments" alerts. The account is `svc-deploy`, the deployment automation, so this is noise that would otherwise be tuned by hand. An analyst has already closed some of these as False Positive.
+2. Open Security > AlertZero > Proposed actions > Configure. The Rule Tuning Worker lists "Review rule for tuning" items, one per noisy rule, each with why it was picked (for example "150 of 150 alerts (100%) were judged false positives in the last 7 days" for "Suspicious Windows Powershell Arguments"). Approving a review makes the agent study those false positives and propose the actual change to the rule; that second proposal is approved separately, and the rule only changes then. Rule changes always wait for a person, even at higher autonomy levels.
+3. Load fresh data with the Load security data step, wait about 10 minutes, and show the approved change keeps the rule quiet for `svc-deploy` while other accounts still alert. Existing alerts stay open; a rule change only affects future runs.
 
-Tested result: the custom threshold rule went from 1 alert before tuning to 0 after. The same exception is also attached to the prebuilt rule "PowerShell Suspicious Payload Encoded and Compressed", but that rule had no alerts in either period, so its effect was not demonstrated.
+Observed in this project: after marking 292 alerts, Rule Tuning proposed reviews for five rules: Suspicious Windows Powershell Arguments (150 of 150), Volume Shadow Copy Deleted or Resized via VssAdmin (81 of 81), Backup Deletion with Wbadmin (37 of 37), Volume Shadow Copy Deletion via WMIC (32 of 32) and Cron Job Created or Modified (99 of 151). It did not propose one for the custom "Burst of Encoded PowerShell by One Account" rule, which had only 2 marked alerts, so the custom rule's tuning is not covered by AlertZero here (the fallback below does it). Not yet tested: approving a review, what change the agent then proposes, and what approving that change does to the rule. To have the second proposal ready for the talk, approve one review (the PowerShell one) in pre-flight, wait for the change proposal, and keep the approval of that change for the demo.
+
+Fallback if no rule change is proposed after two runs of the Worker: `scripts/tune-rules.sh` attaches a hand-written narrow exception (the `svc-deploy` account AND a parent of `ccmexec.exe` or `ansible-runner.exe`) to the custom threshold rule and the prebuilt PowerShell rule, and `scripts/tune-rules.sh --revert` removes it. Tested with that fallback: the custom threshold rule went from 1 alert before tuning to 0 after; the prebuilt rule had no alerts in either period, so its effect was not demonstrated.
 
 ### 7.10 Kibana dashboards (10 min)
 
@@ -236,8 +289,20 @@ Tested result: the custom threshold rule went from 1 alert before tuning to 0 af
 ### 7.11 Observability alerts and traces (4 min)
 
 - Alerts: with the errors fault on, open Observability > Alerts. "Bank - 5xx errors by service" fires for payments only (it is grouped by service), and the burn-rate rule on the "Payments availability" SLO fires once the error budget burns faster than 14.4 times the allowed rate. Open the SLO to show availability against the 99% target. All of these are rules in `config/observability/alerts/`, deployed with `scripts/deploy-obs-alerts.sh`.
+- Prometheus rule: "Bank - Prometheus 5xx ratio above 5% by service" (Observability > Alerts > Manage rules, tag Prometheus) evaluates the same 5xx signal as the dashboard, from the Prometheus remote write data with the TS command, so the incident is also caught from metrics and not only logs. It fires for payments only under the errors fault and stays quiet under the latency fault.
 - Traces: open Applications > Service inventory. The payments service calls card-auth and fraud-check, so a single trace spans three services. With the fault on, open a failed `POST /payments/transfer` trace to show the 500 and its downstream calls. About 37% of traces in testing spanned more than one service.
 - The latency rule is quiet under the errors fault. To show it, run `scripts/trigger-incidents.sh start latency` (not yet exercised in testing).
+
+### 7.12 Elastic Security MCP App (5 min, optional)
+
+In Claude Desktop, with the MCP App installed (section 4.4). The point: the SOC work from the Security project, done from a conversation, with the same data and the same approvals.
+- Ask "Triage the open alerts on the Security project". The Alert Triage view lists them with a verdict per alert. Open one to show the process tree.
+- Ask "Show me the attacks you can find" to open Attack Discovery, with MITRE mapping and a confidence score. Compare it with AlertZero in 7.7.
+- Ask it to open a case for the attack. Open the case in Kibana to show it landed there.
+- Ask "Which rules are noisiest?" to show the same noisy rules AlertZero's Rule Tuning picks up (7.9).
+- Do not use the Sample Data tool during the demo: it writes its own events and alerts into the project.
+
+Alerts older than the app's time window will not appear, so run "Load security data" shortly before, as for AlertZero. Not yet exercised in testing.
 
 ## 8. After the demo
 
@@ -278,7 +343,8 @@ After destroy, confirm in the Elastic Cloud console that both projects are gone 
 |---|---|
 | `terraform/` | Projects, hosts, network, enrollment, `shared/infra.json` |
 | `config/observability/` | Fleet packages, PromQL queries, dashboards (`dashboard.json`, `dashboard-payments-health.json`), rule, Observability alerts and SLO (`alerts/`), connector, Workflow, Agent Builder |
-| `config/security/` | Advanced settings, packages, Defend policy, prebuilt rules, custom rules (`custom-rules/`), tuning exceptions (`exceptions.json`), SOC dashboard (`dashboard-soc-overview.json`), false-positive actions |
+| `config/security/` | Advanced settings, packages, Defend policy, prebuilt rules, custom rules (`custom-rules/`), fallback tuning exceptions (`exceptions.json`), SOC dashboard (`dashboard-soc-overview.json`), false-positive actions |
 | `config/host-a/` | Docker compose bundle for the banking services and load generator |
 | `scripts/` | Configure, load, fault, attack, data, validate, reset, and the local control panel (`control-panel-local.sh`, page in `control-panel/`) (see `scripts/README.md`) |
+| `shared/mcp-app/` | Git-ignored: Elastic Security MCP App bundle and connection files with an API key (section 4.4) |
 | `results/` | Logs and `validation.json` |

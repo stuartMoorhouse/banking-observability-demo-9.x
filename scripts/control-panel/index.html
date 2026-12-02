@@ -57,6 +57,13 @@
   svg .ln { stroke: var(--muted); stroke-width: 1.2; fill: none; }
   svg .mut { fill: var(--muted); }
   p { margin: 8px 0; }
+  .paths { margin-top: 12px; }
+  .path { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); }
+  .path:first-of-type { border-top: 0; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--muted); }
+  .dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); } .dot.bad { background: var(--bad); }
+  .path .n { flex: 1; min-width: 0; } .path .n b { font-weight: 600; }
+  .path .r { color: var(--muted); font-size: 13px; text-align: right; }
 </style>
 </head>
 <body>
@@ -83,6 +90,18 @@
       <div class="sub" id="errs"></div></div>
     <div class="card"><h2>Active alerts</h2><div class="big" id="alertCount">-</div><ul class="alerts" id="alertList"></ul></div>
   </div>
+  <div class="card" id="floodCard">
+    <h2>Security alert queue</h2>
+    <div class="big" id="floodMain">-</div>
+    <div class="sub" id="floodSub"></div>
+    <div class="row"><button class="act" id="floodLoad">Flood the queue</button><button class="act" id="floodReset">Reset</button></div>
+    <div class="sub" style="margin-top:6px">Open alerts in Security against the one real incident. The count falls as you approve AlertZero close proposals. Flood runs Load security data; Reset deletes the synthetic data and regenerates it.</div>
+  </div>
+  <div class="card paths">
+    <h2>Data flowing into Elastic</h2>
+    <div id="pathList"><div class="sub">Checking...</div></div>
+    <div class="sub" style="margin-top:6px">Documents received in the last 10 minutes. Green: newest under 2 minutes old.</div>
+  </div>
   <p class="sub">Fault and load changes run over SSM, so each takes a few seconds. Latency adds 1500 ms to payments; errors returns 5xx on 35% of payments requests. Restarting the banking services clears the fault. The fault tile follows the Prometheus gauge, so it also shows faults set outside this panel (without the mode).</p>
 </section>
 
@@ -96,7 +115,7 @@
     <div class="card"><h2>Metrics</h2><p>Prometheus scrapes the services and remote-writes to Elastic. Queries use the PROMQL command in ES|QL.</p></div>
     <div class="card"><h2>Alerts and SLO</h2><p>5xx and latency rules, plus a payments availability SLO with a burn-rate alert. The original rule runs a Workflow that opens a Case.</p></div>
     <div class="card"><h2>Traces and logs</h2><p>EDOT Python sends traces for all four services. Application logs flow through Elastic Agent. NightShift reads the logs.</p></div>
-    <div class="card"><h2>Detection engineering</h2><p>Custom EQL, ES|QL, threshold and query rules, MITRE mappings, and tuning with an exception.</p></div>
+    <div class="card"><h2>Detection engineering</h2><p>Custom EQL, ES|QL, threshold and query rules with MITRE mappings, and rule tuning proposed by AlertZero from the alerts analysts mark as false positives.</p></div>
     <div class="card"><h2>AlertZero</h2><p>Workers triage the false positives and discover the attack on the payments workstation.</p></div>
   </div>
   <h3>The incident</h3>
@@ -122,11 +141,11 @@
       <path class="ln" d="M190 67H160" marker-end="url(#ar)"/>
       <rect class="box" x="560" y="10" width="330" height="200" rx="8"/>
       <text x="572" y="32" font-weight="600">Observability project (Serverless)</text>
-      <text x="580" y="60">metrics-bank.prometheus-*</text><text x="580" y="82">logs.ecs.bank</text><text x="580" y="104">traces-generic.otel-default</text>
-      <text x="580" y="134">Alerts, SLO, dashboards, Workflow</text><text x="580" y="156">Agent Builder, NightShift</text>
+      <text x="580" y="56">metrics-bank.prometheus-*</text><text x="580" y="74">metrics-generic.otel-*</text><text x="580" y="92">traces-generic.otel-*</text><text x="580" y="110">logs.ecs.bank</text>
+      <text x="580" y="140">Alerts, SLO, dashboards, Workflow</text><text x="580" y="160">Agent Builder, NightShift</text>
       <path class="ln" d="M320 119H560" marker-end="url(#ar)"/><text class="mut" x="372" y="112">remote write</text>
       <path class="ln" d="M320 171H430V150H560" marker-end="url(#ar)"/><text class="mut" x="352" y="188">logs</text>
-      <path class="ln" d="M160 67V30H440V74H560" marker-end="url(#ar)"/><text class="mut" x="300" y="24">traces (OTLP)</text>
+      <path class="ln" d="M160 67V30H440V74H560" marker-end="url(#ar)"/><text class="mut" x="262" y="24">traces + metrics (OTLP)</text>
       <rect class="box" x="10" y="360" width="330" height="62" rx="8"/>
       <text x="22" y="382" font-weight="600">Host B (EC2)</text><text class="mut" x="22" y="402">Ubuntu, Elastic Defend</text>
       <rect class="box" x="560" y="250" width="330" height="172" rx="8"/>
@@ -151,7 +170,7 @@
   <div id="cmds"></div>
   <div id="jobBox" hidden>
     <h3 id="jobTitle"></h3>
-    <div class="row" style="margin:0 0 8px"><button class="act" id="stopBtn" hidden>Stop</button></div>
+    <div class="row" style="margin:0 0 8px"><button class="act" id="stopBtn" hidden>Stop</button><button class="act" id="hideBtn" hidden>Clear output</button></div>
     <pre id="out"></pre>
   </div>
 </section>
@@ -193,6 +212,24 @@ function buttons(el, items, onClick) {
 
 function mark(el, key) { el.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.key === String(key))); }
 
+function ago(sec) { return sec < 60 ? sec + "s ago" : Math.round(sec / 60) + " min ago"; }
+function renderPaths(paths) {
+  const box = $("pathList"); box.replaceChildren();
+  if (!paths) { const d = document.createElement("div"); d.className = "sub"; d.textContent = "Elasticsearch not reachable"; box.appendChild(d); return; }
+  paths.forEach((p) => {
+    const row = document.createElement("div"); row.className = "path";
+    const dot = document.createElement("span");
+    dot.className = "dot " + (p.age_s === null ? "bad" : p.age_s < 120 ? "ok" : "warn");
+    const n = document.createElement("div"); n.className = "n";
+    const b = document.createElement("b"); b.textContent = p.label;
+    const via = document.createElement("span"); via.className = "sub"; via.textContent = "  " + p.route + " > " + p.stream;
+    n.append(b, via);
+    const r = document.createElement("div"); r.className = "r";
+    r.textContent = p.age_s === null ? "no data" : p.docs.toLocaleString() + " docs, " + ago(p.age_s);
+    row.append(dot, n, r); box.appendChild(row);
+  });
+}
+
 async function refresh() {
   let s;
   try { s = await (await fetch("/api/status")).json(); } catch (e) { say("Panel cannot reach its backend", "bad"); return; }
@@ -214,6 +251,13 @@ async function refresh() {
     $("errs").textContent = t.requests + " requests, " + t.errors + " 5xx (" + t.error_pct + "%)";
     $("errs").className = "sub " + (t.error_pct > 5 ? "bad" : "");
   } else { $("p95").textContent = "-"; $("errs").textContent = "Elasticsearch not reachable"; }
+  renderPaths(s.data_paths);
+  const fl = s.flood;
+  if (fl) {
+    $("floodMain").textContent = fl.open + (fl.open === 1 ? " alert" : " alerts") + ", " + fl.incidents + (fl.incidents === 1 ? " incident" : " incidents");
+    $("floodMain").className = "big " + (fl.open_noise === 0 && fl.incidents ? "ok" : fl.open_noise > 0 ? "bad" : "warn");
+    $("floodSub").textContent = fl.open_noise + " noise, " + fl.open_attack + " on the attack hosts; " + fl.closed + " closed of " + fl.total;
+  } else { $("floodMain").textContent = "-"; $("floodSub").textContent = "Security project not reachable"; }
   const list = $("alertList"); list.replaceChildren();
   if (s.alerts) {
     $("alertCount").textContent = s.alerts.reduce((n, a) => n + a.count, 0);
@@ -244,7 +288,14 @@ async function init() {
   if (!cfg.observability.length) $("linksNote").textContent = "Kibana URLs are missing from shared/infra.json.";
 
   initSteps();
-  refresh(); setInterval(refresh, 5000);
+  const runStep = async (id, confirmMsg) => {
+    if (confirmMsg && !confirm(confirmMsg)) return;
+    const d = await post("/api/steps/" + id, {});
+    if (d) say("Started " + id + ". Progress is on the Demo steps tab.", "ok");
+  };
+  $("floodLoad").addEventListener("click", () => runStep("load-security-data"));
+  $("floodReset").addEventListener("click", () => runStep("reset-demo", "Delete the synthetic security data and regenerate it?"));
+  refresh(); setInterval(refresh, 3000);
 }
 // ---- demo steps: runnable when served by the local runner
 
@@ -260,11 +311,17 @@ function cmdRow(label, desc, cmd, button) {
 }
 
 let stepButtons = [];
+// A finished run can be cleared from the page. The key is remembered so a reload does not bring it back; a new run shows again.
+const jobKey = (job) => job.id + "@" + job.started;
+function dismissedKey() { try { return localStorage.getItem("dismissedJob"); } catch (e) { return null; } }
 function renderJob(job) {
   const running = !!job.running;
   stepButtons.forEach((b) => { b.disabled = running; });
-  $("jobBox").hidden = !job.id;
-  if (!job.id) return;
+  const hidden = !job.id || (!running && dismissedKey() === jobKey(job));
+  $("jobBox").hidden = hidden;
+  $("hideBtn").hidden = running;
+  $("hideBtn").onclick = () => { try { localStorage.setItem("dismissedJob", jobKey(job)); } catch (e) { /* storage unavailable */ } $("jobBox").hidden = true; };
+  if (hidden) return;
   const state = running ? "running" : job.exit === 0 ? "finished" : "failed (exit " + job.exit + ")";
   $("jobTitle").textContent = job.label + ": " + state;
   $("jobTitle").className = running ? "" : job.exit === 0 ? "ok" : "bad";
