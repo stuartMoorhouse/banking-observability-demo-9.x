@@ -260,6 +260,429 @@
           }
         ]
       }
+    },
+    {
+      "type": "vis",
+      "id": "p99-latency-by-service",
+      "grid": {
+        "x": 0,
+        "y": 27,
+        "w": 24,
+        "h": 11
+      },
+      "config": {
+        "title": "p99 latency by service (seconds)",
+        "type": "xy",
+        "axis": {
+          "x": {
+            "title": {
+              "visible": false
+            },
+            "scale": "temporal",
+            "domain": {
+              "type": "fit",
+              "rounding": false
+            }
+          },
+          "y": {
+            "title": {
+              "visible": false
+            }
+          }
+        },
+        "layers": [
+          {
+            "type": "line",
+            "data_source": {
+              "type": "esql",
+              "query": "PROMQL index=metrics-bank.prometheus-* scrape_interval=15s p99=(histogram_quantile(0.99, sum by (le, service) (rate(bank_request_duration_seconds_bucket))))"
+            },
+            "x": {
+              "column": "step"
+            },
+            "y": [
+              {
+                "column": "p99"
+              }
+            ],
+            "breakdown_by": {
+              "column": "service"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "vis",
+      "id": "payments-latency-percentiles",
+      "grid": {
+        "x": 24,
+        "y": 27,
+        "w": 24,
+        "h": 11
+      },
+      "config": {
+        "title": "Payments latency p50, p95, p99 (seconds)",
+        "type": "xy",
+        "axis": {
+          "x": {
+            "title": {
+              "visible": false
+            },
+            "scale": "temporal",
+            "domain": {
+              "type": "fit",
+              "rounding": false
+            }
+          },
+          "y": {
+            "title": {
+              "visible": false
+            }
+          }
+        },
+        "layers": [
+          {
+            "type": "line",
+            "data_source": {
+              "type": "esql",
+              "query": "PROMQL index=metrics-bank.prometheus-* scrape_interval=15s p50=(histogram_quantile(0.5, sum by (le) (rate(bank_request_duration_seconds_bucket{service=\"payments\"}))))"
+            },
+            "x": {
+              "column": "step"
+            },
+            "y": [
+              {
+                "column": "p50"
+              }
+            ]
+          },
+          {
+            "type": "line",
+            "data_source": {
+              "type": "esql",
+              "query": "PROMQL index=metrics-bank.prometheus-* scrape_interval=15s p95=(histogram_quantile(0.95, sum by (le) (rate(bank_request_duration_seconds_bucket{service=\"payments\"}))))"
+            },
+            "x": {
+              "column": "step"
+            },
+            "y": [
+              {
+                "column": "p95"
+              }
+            ]
+          },
+          {
+            "type": "line",
+            "data_source": {
+              "type": "esql",
+              "query": "PROMQL index=metrics-bank.prometheus-* scrape_interval=15s p99=(histogram_quantile(0.99, sum by (le) (rate(bank_request_duration_seconds_bucket{service=\"payments\"}))))"
+            },
+            "x": {
+              "column": "step"
+            },
+            "y": [
+              {
+                "column": "p99"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "vis",
+      "id": "fault-active",
+      "grid": {
+        "x": 0,
+        "y": 38,
+        "w": 24,
+        "h": 11
+      },
+      "config": {
+        "title": "Injected fault active (bank_fault_active)",
+        "type": "xy",
+        "axis": {
+          "x": {
+            "title": {
+              "visible": false
+            },
+            "scale": "temporal",
+            "domain": {
+              "type": "fit",
+              "rounding": false
+            }
+          },
+          "y": {
+            "title": {
+              "visible": false
+            }
+          }
+        },
+        "layers": [
+          {
+            "type": "area",
+            "data_source": {
+              "type": "esql",
+              "query": "PROMQL index=metrics-bank.prometheus-* scrape_interval=15s fault=(max(bank_fault_active))"
+            },
+            "x": {
+              "column": "step"
+            },
+            "y": [
+              {
+                "column": "fault"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "vis",
+      "id": "payments-latency-heatmap",
+      "grid": {
+        "x": 24,
+        "y": 38,
+        "w": 24,
+        "h": 11
+      },
+      "config": {
+        "title": "Payments latency distribution (requests/s at or below each bucket)",
+        "type": "heatmap",
+        "data_source": {
+          "type": "esql",
+          "query": "PROMQL index=metrics-bank.prometheus-* scrape_interval=15s buckets=(sum by (le) (rate(bank_request_duration_seconds_bucket{service=\"payments\",le!=\"+Inf\"})))"
+        },
+        "x": {
+          "column": "step"
+        },
+        "y": {
+          "column": "le"
+        },
+        "metric": {
+          "column": "buckets"
+        }
+      }
+    },
+    {
+      "type": "vis",
+      "id": "error-budget-burn-rate",
+      "grid": {
+        "x": 0,
+        "y": 49,
+        "w": 24,
+        "h": 11
+      },
+      "config": {
+        "title": "Error budget burn rate by service (1% budget)",
+        "type": "xy",
+        "axis": {
+          "x": {
+            "title": {
+              "visible": false
+            },
+            "scale": "temporal",
+            "domain": {
+              "type": "fit",
+              "rounding": false
+            }
+          },
+          "y": {
+            "title": {
+              "visible": false
+            }
+          }
+        },
+        "layers": [
+          {
+            "type": "line",
+            "data_source": {
+              "type": "esql",
+              "query": "PROMQL index=metrics-bank.prometheus-* scrape_interval=15s error_ratio=(sum by (service) (rate(bank_http_requests_total{code=~\"5..\"})) / sum by (service) (rate(bank_http_requests_total))) | EVAL burn_rate = error_ratio / 0.01"
+            },
+            "x": {
+              "column": "step"
+            },
+            "y": [
+              {
+                "column": "burn_rate"
+              }
+            ],
+            "breakdown_by": {
+              "column": "service"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "vis",
+      "id": "peak-burn-by-owner",
+      "grid": {
+        "x": 24,
+        "y": 49,
+        "w": 24,
+        "h": 11
+      },
+      "config": {
+        "title": "Peak burn rate with owning team",
+        "type": "data_table",
+        "data_source": {
+          "type": "esql",
+          "query": "PROMQL index=metrics-bank.prometheus-* scrape_interval=15s error_ratio=(sum by (service) (rate(bank_http_requests_total{code=~\"5..\"})) / sum by (service) (rate(bank_http_requests_total))) | EVAL burn_rate = error_ratio / 0.01 | STATS peak_burn = MAX(burn_rate) BY service | LOOKUP JOIN bank-service-owners ON service | SORT peak_burn DESC | KEEP service, team, tier, peak_burn"
+        },
+        "metrics": [
+          {
+            "column": "peak_burn"
+          }
+        ],
+        "rows": [
+          {
+            "column": "service"
+          },
+          {
+            "column": "team"
+          },
+          {
+            "column": "tier"
+          }
+        ]
+      }
+    },
+    {
+      "type": "vis",
+      "id": "worst-p99-now",
+      "grid": {
+        "x": 0,
+        "y": 60,
+        "w": 24,
+        "h": 11
+      },
+      "config": {
+        "title": "Slowest services right now (p99 seconds)",
+        "type": "data_table",
+        "data_source": {
+          "type": "esql",
+          "query": "PROMQL index=metrics-bank.prometheus-* scrape_interval=15s time=?_tend worst=(topk(3, histogram_quantile(0.99, sum by (le, service) (rate(bank_request_duration_seconds_bucket))))) | SORT worst DESC | KEEP service, worst"
+        },
+        "metrics": [
+          {
+            "column": "worst"
+          }
+        ],
+        "rows": [
+          {
+            "column": "service"
+          }
+        ]
+      }
+    },
+    {
+      "type": "vis",
+      "id": "top-error-messages",
+      "grid": {
+        "x": 24,
+        "y": 60,
+        "w": 24,
+        "h": 11
+      },
+      "config": {
+        "title": "Top error messages from the logs",
+        "type": "data_table",
+        "data_source": {
+          "type": "esql",
+          "query": "FROM logs.ecs.bank | WHERE @timestamp > ?_tstart AND @timestamp <= ?_tend AND log.level IN (\"error\", \"warn\", \"ERROR\", \"WARN\") | STATS events = COUNT(*) BY service.name, message | SORT events DESC | LIMIT 5"
+        },
+        "metrics": [
+          {
+            "column": "events"
+          }
+        ],
+        "rows": [
+          {
+            "column": "service.name"
+          },
+          {
+            "column": "message"
+          }
+        ]
+      }
+    },
+    {
+      "type": "vis",
+      "id": "tile-error-ratio",
+      "grid": {
+        "x": 0,
+        "y": 71,
+        "w": 16,
+        "h": 5
+      },
+      "config": {
+        "title": "",
+        "type": "metric",
+        "data_source": {
+          "type": "esql",
+          "query": "PROMQL index=metrics-bank.prometheus-* scrape_interval=15s time=?_tend overall_error_ratio=(sum(rate(bank_http_requests_total{code=~\"5..\"})) / sum(rate(bank_http_requests_total)))"
+        },
+        "metrics": [
+          {
+            "type": "primary",
+            "column": "overall_error_ratio",
+            "label": "5xx error ratio"
+          }
+        ]
+      }
+    },
+    {
+      "type": "vis",
+      "id": "tile-request-rate",
+      "grid": {
+        "x": 16,
+        "y": 71,
+        "w": 16,
+        "h": 5
+      },
+      "config": {
+        "title": "",
+        "type": "metric",
+        "data_source": {
+          "type": "esql",
+          "query": "PROMQL index=metrics-bank.prometheus-* scrape_interval=15s time=?_tend total_rate=(sum(rate(bank_http_requests_total)))"
+        },
+        "metrics": [
+          {
+            "type": "primary",
+            "column": "total_rate",
+            "label": "Requests per second"
+          }
+        ]
+      }
+    },
+    {
+      "type": "vis",
+      "id": "tile-targets-up",
+      "grid": {
+        "x": 32,
+        "y": 71,
+        "w": 16,
+        "h": 5
+      },
+      "config": {
+        "title": "",
+        "type": "metric",
+        "data_source": {
+          "type": "esql",
+          "query": "PROMQL index=metrics-bank.prometheus-* scrape_interval=15s time=?_tend targets_up=(sum(up))"
+        },
+        "metrics": [
+          {
+            "type": "primary",
+            "column": "targets_up",
+            "label": "Prometheus targets up"
+          }
+        ]
+      }
     }
   ]
 }

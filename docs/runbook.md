@@ -141,20 +141,20 @@ scripts/control-panel-local.sh      # then open http://localhost:8091
 
 Elastic's open-source reference MCP App (https://github.com/elastic/example-mcp-app-security, public preview, not a supported product feature). It runs on your laptop and puts interactive Security dashboards (alert triage, Attack Discovery, cases, detection rules, threat hunt) inside the chat. It uses the Security project only.
 
-Already prepared in `shared/mcp-app/` (git-ignored, contains a credential):
-- `example-mcp-app-security.mcpb`: release v1.0.9 bundle for Claude Desktop.
-- `connection.json`: the Elasticsearch URL, Kibana URL and API key for the Security project. The key is named `mcp-app-demo`, inherits the project admin role, and expires 30 days after creation.
-- `clusters.json`: the same connection in the format the app reads from `CLUSTERS_FILE`.
+Already prepared (the credential files are kept outside the repository so secret scans of the project stay clean):
+- `shared/mcp-app/example-mcp-app-security.mcpb` (git-ignored): release v1.0.9 bundle for Claude Desktop. It contains no credential.
+- `~/.config/banking-demo/mcp-app/connection.json`: the Elasticsearch URL, Kibana URL and API key for the Security project. The key is named `mcp-app-demo`, inherits the project admin role, and expires 30 days after creation. Mode 600.
+- `~/.config/banking-demo/mcp-app/clusters.json`: the same connection in the format the app reads from `CLUSTERS_FILE`. Mode 600.
 
 Install (one time):
-1. Double-click `shared/mcp-app/example-mcp-app-security.mcpb`. Claude Desktop asks for three values: Elasticsearch URL, Kibana URL and API key. Copy them from `connection.json` (`jq -r '.elasticsearchUrl, .kibanaUrl, .elasticsearchApiKey' shared/mcp-app/connection.json`). Leave SSL verification on.
+1. Double-click `shared/mcp-app/example-mcp-app-security.mcpb`. Claude Desktop asks for three values: Elasticsearch URL, Kibana URL and API key. Copy them from `connection.json` (`jq -r '.elasticsearchUrl, .kibanaUrl, .elasticsearchApiKey' ~/.config/banking-demo/mcp-app/connection.json`). Leave SSL verification on.
 2. Start a new chat and confirm the Elastic Security tools are listed.
 
 Checked without Claude Desktop: the key authenticates against Elasticsearch and Kibana, can read the 510 alerts, and the bundled server starts and lists 46 tools. The inline UI itself has not been exercised.
 
 If the Security project is rebuilt, its URLs and the key change: create a new key (Kibana > Stack Management > API Keys, or `POST /_security/api_key` on the project) and reinstall or reconfigure the bundle. The app also sends anonymised usage events to Elastic when Kibana telemetry is opted in (see the repo's `docs/telemetry.md`).
 
-For Claude Code instead, no inline UI is shown, only text: `claude mcp add elastic-security -e CLUSTERS_FILE=$PWD/shared/mcp-app/clusters.json -- node <path to dist/main.bundle.mjs from the unzipped .mcpb> --stdio`.
+For Claude Code instead, no inline UI is shown, only text: `claude mcp add elastic-security -e CLUSTERS_FILE=$HOME/.config/banking-demo/mcp-app/clusters.json -- node <path to dist/main.bundle.mjs from the unzipped .mcpb> --stdio`.
 
 ## 5. Manual onboarding (no API)
 
@@ -346,5 +346,6 @@ After destroy, confirm in the Elastic Cloud console that both projects are gone 
 | `config/security/` | Advanced settings, packages, Defend policy, prebuilt rules, custom rules (`custom-rules/`), fallback tuning exceptions (`exceptions.json`), SOC dashboard (`dashboard-soc-overview.json`), false-positive actions |
 | `config/host-a/` | Docker compose bundle for the banking services and load generator |
 | `scripts/` | Configure, load, fault, attack, data, validate, reset, and the local control panel (`control-panel-local.sh`, page in `control-panel/`) (see `scripts/README.md`) |
-| `shared/mcp-app/` | Git-ignored: Elastic Security MCP App bundle and connection files with an API key (section 4.4) |
+| `shared/mcp-app/` | Git-ignored: Elastic Security MCP App bundle (no credential). The connection files with the API key are in `~/.config/banking-demo/mcp-app/` (section 4.4) |
+| `docs/runbook-ai-assisted.md` | Second runbook (Security project): natural language triage, hunting, rules and dashboards, MCP (Agent Builder server, Claude, Copilot), integrations and Streams pipelines |
 | `results/` | Logs and `validation.json` |

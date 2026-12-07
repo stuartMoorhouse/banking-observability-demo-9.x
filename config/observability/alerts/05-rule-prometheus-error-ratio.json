@@ -1,0 +1,21 @@
+{
+  "_id": "bank-obs-prometheus-error-ratio",
+  "_notes": "Same signal as the 5xx panel on 'Bank Prometheus Overview', evaluated from the Prometheus remote write data (metrics-bank.prometheus-*) with the TS command, so the incident is caught from metrics and not from logs. INCREASE turns the bank_http_requests_total counter into the requests added in each minute; the second STATS adds the minutes of the 5 minute window per service. Needs at least 20 requests so an idle service does not alert.",
+  "name": "Bank - Prometheus 5xx ratio above 5% by service",
+  "rule_type_id": ".es-query",
+  "consumer": "alerts",
+  "tags": ["Bank Demo", "Observability", "Prometheus"],
+  "schedule": { "interval": "1m" },
+  "params": {
+    "searchType": "esqlQuery",
+    "esqlQuery": {
+      "esql": "TS metrics-bank.prometheus-* | WHERE @timestamp > NOW() - 5 minutes | STATS errs = SUM(INCREASE(metrics.bank_http_requests_total)) WHERE labels.code >= \"500\", total = SUM(INCREASE(metrics.bank_http_requests_total)) BY labels.service, bucket = TBUCKET(1 minute) | STATS errs = SUM(errs), total = SUM(total) BY labels.service | EVAL error_ratio = errs / total | WHERE total >= 20 AND error_ratio > 0.05"
+    },
+    "timeField": "@timestamp",
+    "timeWindowSize": 5,
+    "timeWindowUnit": "m",
+    "size": 0,
+    "threshold": [0],
+    "thresholdComparator": ">"
+  }
+}

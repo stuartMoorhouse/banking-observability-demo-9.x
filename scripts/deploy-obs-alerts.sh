@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Creates the Observability alerts on the Observability project (idempotent):
-#   00 data view for logs.ecs.bank, 01-02 custom threshold rules, 03 SLO, 04 SLO burn rate rule.
+#   00 data view for logs.ecs.bank, 01-02 custom threshold rules, 03 SLO, 04 SLO burn rate rule, 05 Prometheus 5xx ratio rule (TS query).
 # Files: config/observability/alerts/. Rules are recreated by id (delete then create); the SLO is updated if present.
 # Usage: deploy-obs-alerts.sh [--only FILE_PREFIX]   (e.g. --only 01; 04 needs 03 deployed first)
 set -euo pipefail

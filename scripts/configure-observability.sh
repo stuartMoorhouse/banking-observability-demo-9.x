@@ -194,6 +194,15 @@ fi
 
 # --------------------------------------------------------------- 7. dashboard
 log "STEP 7/8: dashboard"
+# Lookup index used by the "Peak burn rate with owning team" panel (LOOKUP JOIN). Index creation is a no-op if it exists.
+es_curl -o /dev/null -X PUT -H 'Content-Type: application/json' "$ES_URL/bank-service-owners" \
+  -d '{"settings":{"index.mode":"lookup"},"mappings":{"properties":{"service":{"type":"keyword"},"team":{"type":"keyword"},"tier":{"type":"keyword"}}}}' 2>/dev/null || true
+if es_curl -o /dev/null -X POST -H 'Content-Type: application/x-ndjson' "$ES_URL/_bulk?refresh=true" --data-binary \
+  $'{"index":{"_index":"bank-service-owners","_id":"payments"}}\n{"service":"payments","team":"Payments Platform","tier":"tier-1"}\n{"index":{"_index":"bank-service-owners","_id":"accounts"}}\n{"service":"accounts","team":"Core Banking","tier":"tier-1"}\n{"index":{"_index":"bank-service-owners","_id":"card-auth"}}\n{"service":"card-auth","team":"Cards","tier":"tier-1"}\n{"index":{"_index":"bank-service-owners","_id":"fraud-check"}}\n{"service":"fraud-check","team":"Financial Crime","tier":"tier-2"}\n'; then
+  log "service owner lookup index bank-service-owners loaded"
+else
+  warn "could not load bank-service-owners; the owning-team panel will be empty"
+fi
 dash=""
 for c in dashboard.ndjson dashboard.json; do [ -s "$OBS_CFG/$c" ] && { dash="$OBS_CFG/$c"; break; }; done
 if [ -z "$dash" ]; then

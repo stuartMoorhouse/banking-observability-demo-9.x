@@ -1,6 +1,8 @@
 {
-  "_notes": "Marks a SUBSET of false-positive alerts so Rule Tuning has work. Only groups listed in selected_groups are touched; the other groups are left for Alert Triage to propose closing. Step 1 finds alert IDs, step 2 tags, step 3 closes. Group queries match scenarios.md exactly (host, user and process names the generator must use).",
+  "_notes": "Marks the selected false-positive groups (tag False Positive, close with reason false_positive) so the AlertZero Rule Tuning Worker has analyst decisions to learn from and can propose rule changes. Groups not listed (vuln-scanner, dev-installers) are left for Alert Triage to propose closing.",
   "selected_groups": [
+    "admin-scripts",
+    "encoded-ps-burst",
     "backup-jobs"
   ],
   "groups": {
@@ -19,6 +21,10 @@
     "dev-installers": {
       "kql": "host.name:BLD-LNX-* and user.name:\"dev-ci\"",
       "note": "Not selected."
+    },
+    "encoded-ps-burst": {
+      "kql": "kibana.alert.rule.name:\"Bank - Burst of Encoded PowerShell by One Account\" and user.name:\"svc-deploy\"",
+      "note": "Alerts of the custom threshold rule (threshold alerts carry only the group-by field, so they are matched by rule name and user). Gives AlertZero Rule Tuning examples for the custom rule."
     }
   },
   "step1_find_alert_ids": {

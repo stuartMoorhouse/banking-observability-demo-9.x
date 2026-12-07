@@ -81,13 +81,16 @@ if [ "$OBS_OK" = 1 ]; then
   else
     # Use kibana.alert.start (when the alert opened). The alert document's @timestamp is refreshed on every rule run
     # while the alert stays active, so it drifts. Only alerts that started at or after the current fault count.
-    aq="$(jq -cn --arg n "$RULE_NAME" --arg f "$FSTART" '{size:1,sort:[{"kibana.alert.start":"asc"}],query:{bool:{filter:([{term:{"kibana.alert.rule.name":$n}}] + (if $f != "" then [{range:{"kibana.alert.start":{gte:$f}}}] else [] end))}}}')"
+    # An alert that is still active also counts: switching the fault mode (errors to latency) while a breach is open keeps
+    # the same alert, so it started before this fault run but the rule is firing.
+    aq="$(jq -cn --arg n "$RULE_NAME" --arg f "$FSTART" '{size:1,sort:[{"kibana.alert.start":"asc"}],query:{bool:({filter:[{term:{"kibana.alert.rule.name":$n}}]} + (if $f != "" then {should:[{range:{"kibana.alert.start":{gte:$f}}},{term:{"kibana.alert.status":"active"}}],minimum_should_match:1} else {} end))}}')"
     ar="$(es_post "/.alerts-*/_search" "$aq" 2>/dev/null || echo '{}')"
     cnt="$(jq -r '.hits.total.value // 0' <<<"$ar")"
     first="$(jq -r '.hits.hits[0]._source["kibana.alert.start"] // empty' <<<"$ar")"
     if [ "$cnt" -gt 0 ] && [ -n "$FSTART" ] && [ -n "$first" ]; then
       lat=$(( $(epoch_of "${first%%.*}Z") - $(epoch_of "$FSTART") ))
-      if [ "$lat" -le 330 ]; then rec 4 "Fault raises payments latency or errors; rule fires within 5 min" PASS "first alert ${lat}s after fault start"
+      if [ "$lat" -lt 0 ]; then rec 4 "Fault raises payments latency or errors; rule fires within 5 min" PASS "rule already firing: alert open since $first, kept open across the fault change"
+      elif [ "$lat" -le 330 ]; then rec 4 "Fault raises payments latency or errors; rule fires within 5 min" PASS "first alert ${lat}s after fault start"
       else rec 4 "Fault raises payments latency or errors; rule fires within 5 min" FAIL "first alert ${lat}s after fault start (target 300s); a later fault run may show lower"; fi
     elif [ "$cnt" -gt 0 ]; then
       rec 4 "Fault raises payments latency or errors; rule fires within 5 min" PASS "$cnt alert(s); fault_started_at unknown so latency not measured"
